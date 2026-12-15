@@ -16,6 +16,11 @@ The owner token and MySQL connection are read from the backend environment. Copy
 | Method | Path | Access | Purpose |
 | --- | --- | --- | --- |
 | GET | `/api/health` | Public | Backend and MySQL health |
+| POST | `/api/auth/setup` | One-time | Create the first super-admin using `ADMIN_SETUP_TOKEN`; provide `{ username, email?, password, setupToken }` |
+| POST | `/api/auth/login` | Public | Sign in with `{ identifier, password }`; sets an HTTP-only session cookie |
+| GET | `/api/auth/session` | Session | Check the current admin session and first-login password-change status |
+| POST | `/api/auth/password` | Session | Change password with `{ oldPassword, newPassword }` |
+| POST | `/api/auth/logout` | Public | Revoke the current session and clear its cookie |
 | GET | `/api/profile` | Visitor | Public profile |
 | GET | `/api/skills` | Visitor | Skills list |
 | GET | `/api/experience` | Visitor | Experience list |
@@ -46,7 +51,7 @@ The owner token and MySQL connection are read from the backend environment. Copy
 
 ## Current limitation
 
-The backend connects to a local MySQL instance. Email delivery, AI, spam controls, and database backups are not implemented yet. The visitor API hashes client-provided browser UUIDs and filters common bot user agents. The frontend stores the random browser UUID in local storage; disclose this identifier in the site's privacy information. The local SQLite file from the earlier setup is retained but is no longer read or updated. The development script runs without Node's watch mode because this Windows environment blocks its child-process spawn.
+The backend connects to a local MySQL instance. Email delivery, AI, inquiry spam controls, and database backups are not implemented yet. The login applies a per-account lock after five failed attempts; deployment should also add network-level rate limiting. The visitor API hashes client-provided browser UUIDs and filters common bot user agents. The frontend stores the random browser UUID in local storage; disclose this identifier in the site's privacy information. The local SQLite file from the earlier setup is retained but is no longer read or updated. The development script runs without Node's watch mode because this Windows environment blocks its child-process spawn.
 
 ## Backend organization
 

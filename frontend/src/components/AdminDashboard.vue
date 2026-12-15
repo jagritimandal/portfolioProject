@@ -1,8 +1,10 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
+import ThemeToggle from './ThemeToggle.vue'
 
 const tokenKey = 'portfolio:admin-token'
 const token = ref(sessionStorage.getItem(tokenKey) || '')
+const tokenVisible = ref(false)
 const authenticated = ref(false)
 const busy = ref(false)
 const errorMessage = ref('')
@@ -254,26 +256,54 @@ onMounted(async () => {
 <template>
   <main class="admin-page">
     <section v-if="!authenticated" class="admin-login">
+      <header class="admin-login__header">
+        <a class="admin-login__brand" href="/"><span>JM</span> JAGRITI MANDAL</a>
+        <div class="admin-login__header-tools"><span class="admin-login__header-label">PORTFOLIO ADMIN</span><ThemeToggle /></div>
+      </header>
       <a class="admin-back" href="/">← Back to portfolio</a>
+      <aside class="admin-login__intro">
+        <div class="admin-login__monogram">JM</div>
+        <p class="admin-kicker">PORTFOLIO CONTROL / PRIVATE AREA</p>
+        <h2>Make the next<br /><span>move deliberate.</span></h2>
+        <p class="admin-login__copy">A focused workspace for keeping the work, the details, and the conversations in order.</p>
+        <div class="admin-login__visual" aria-hidden="true">
+          <div class="admin-login__orbit admin-login__orbit--outer"></div>
+          <div class="admin-login__orbit admin-login__orbit--inner"></div>
+          <div class="admin-login__core">JM</div>
+          <span class="admin-login__node admin-login__node--one"></span>
+          <span class="admin-login__node admin-login__node--two"></span>
+        </div>
+        <div class="admin-login__meta"><span>01 / OWNER WORKSPACE</span><span>CONTENT Â· ACCESS Â· INQUIRIES</span></div>
+      </aside>
       <div class="admin-login__card">
+        <div class="admin-login__card-top"><span class="admin-login__lock">JM</span><span class="admin-role"><i></i> TOKEN PROTECTED</span></div>
         <p class="admin-kicker">JAGRITI MANDAL / PRIVATE AREA</p>
         <h1>Owner sign in<span>.</span></h1>
         <p class="admin-muted">Use the owner API token from your backend environment.</p>
         <form @submit.prevent="signIn">
           <label for="owner-token">Owner API token</label>
-          <input id="owner-token" v-model="token" type="password" autocomplete="current-password" required />
+          <div class="admin-token-field">
+            <input id="owner-token" v-model="token" :type="tokenVisible ? 'text' : 'password'" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="owner-token-hint" required />
+            <button type="button" :aria-pressed="tokenVisible" @click="tokenVisible = !tokenVisible">{{ tokenVisible ? 'Hide' : 'Show' }}</button>
+          </div>
+          <p id="owner-token-hint" class="admin-token-hint">Your token stays in this browser tab and is cleared when you sign out.</p>
           <button class="admin-button admin-button--primary" type="submit" :disabled="busy">
             {{ busy ? 'Checking access…' : 'Open dashboard' }}
           </button>
         </form>
         <p v-if="errorMessage" class="admin-message admin-message--error" role="alert">{{ errorMessage }}</p>
+        <a class="admin-login__footer-link" href="/">Return to public portfolio <span>↗</span></a>
       </div>
+      <footer class="admin-login__footer">
+        <span>JAGRITI MANDAL <i>Â·</i> PRIVATE WORKSPACE</span>
+        <span>CONTENT <i>Â·</i> ACCESS <i>Â·</i> INQUIRIES</span>
+      </footer>
     </section>
 
     <template v-else>
       <header class="admin-header">
         <a class="admin-brand" href="/"><span>JM</span> PORTFOLIO CONTROL</a>
-        <div class="admin-header__right"><span class="admin-role"><i></i> OWNER ACCESS</span><button class="admin-quiet-button" @click="signOut">Sign out</button></div>
+        <div class="admin-header__right"><span class="admin-role"><i></i> OWNER ACCESS</span><ThemeToggle /><button class="admin-quiet-button" @click="signOut">Sign out</button></div>
       </header>
 
       <div class="admin-layout">
@@ -351,7 +381,7 @@ onMounted(async () => {
             </form>
             <div class="admin-table-wrap">
               <table class="admin-table"><thead><tr><th>Role</th><th>Description</th><th>Permissions</th><th>Actions</th></tr></thead>
-                <tbody><tr v-for="role in roles" :key="role.id"><td>{{ role.name }}<small>ID {{ role.id }}{{ ['visitor', 'owner'].includes(role.name) ? ' · built in' : '' }}</small></td><td>{{ role.description }}</td><td class="admin-table__permissions">{{ role.permissionCodes.join(', ') || 'None' }}</td><td class="admin-row-actions"><button @click="editRole(role)">Edit</button><button :disabled="['visitor', 'owner'].includes(role.name)" @click="removeRole(role)">Delete</button></td></tr></tbody>
+                <tbody><tr v-for="role in roles" :key="role.id"><td>{{ role.name }}<small>ID {{ role.id }}{{ ['visitor', 'owner'].includes(role.name) ? ' Â· built in' : '' }}</small></td><td>{{ role.description }}</td><td class="admin-table__permissions">{{ role.permissionCodes.join(', ') || 'None' }}</td><td class="admin-row-actions"><button @click="editRole(role)">Edit</button><button :disabled="['visitor', 'owner'].includes(role.name)" @click="removeRole(role)">Delete</button></td></tr></tbody>
               </table>
             </div>
           </section>
@@ -385,9 +415,43 @@ onMounted(async () => {
 
 <style scoped>
 .admin-page { min-height: 100vh; color: #eff1f7; background: #0a0b12; }
-.admin-login { display: grid; min-height: 100vh; place-items: center; padding: 28px; }
-.admin-back { position: absolute; top: 28px; left: 32px; color: #a4a8b6; font-size: 12px; }
-.admin-login__card { width: min(440px, 100%); padding: 38px; border: 1px solid rgba(225,229,255,.14); background: #11131c; }
+.admin-login { position: relative; display: grid; grid-template-columns: 1.08fr .92fr; align-items: stretch; gap: 0; width: min(1120px, calc(100% - 64px)); min-height: min(700px, calc(100vh - 110px)); padding-top: 80px; margin: 0 auto; }
+.admin-login__header { position: absolute; top: 14px; right: 0; left: 0; display: flex; align-items: center; justify-content: space-between; min-height: 31px; }
+.admin-login__header-tools { display: flex; align-items: center; gap: 12px; }
+.admin-login__brand { display: inline-flex; align-items: center; gap: 10px; color: #e9ebf2; font-size: 9px; font-weight: 800; letter-spacing: .13em; }
+.admin-login__brand span { display: grid; width: 28px; height: 28px; place-items: center; border: 1px solid rgba(159,233,221,.5); color: #9fe9dd; font: 9px 'DM Mono', monospace; }
+.admin-login__header-label { color: #777d8c; font: 8px 'DM Mono', monospace; letter-spacing: .12em; }
+.admin-back { position: absolute; top: 49px; right: 0; z-index: 2; color: #a4a8b6; font-size: 10px; transition: color .2s ease; }
+.admin-back:hover, .admin-login__footer-link:hover { color: #9fe9dd; }
+.admin-login__intro { position: relative; display: flex; flex-direction: column; min-height: 590px; padding: 38px 44px 25px; overflow: hidden; border: 1px solid rgba(225,229,255,.12); background: radial-gradient(ellipse at 52% 66%, rgba(159,233,221,.1), transparent 43%), linear-gradient(145deg, #141722, #0d0f17 76%); }
+.admin-login__monogram { display: grid; width: 38px; height: 38px; margin-bottom: 42px; place-items: center; border: 1px solid rgba(159,233,221,.55); color: #9fe9dd; font: 12px 'DM Mono', monospace; }
+.admin-login__intro h2 { position: relative; z-index: 1; margin: 14px 0 14px; font-size: clamp(36px, 4.5vw, 58px); font-weight: 500; letter-spacing: -.07em; line-height: 1.01; }
+.admin-login__intro h2 span { color: #aab0bc; }
+.admin-login__copy { position: relative; z-index: 1; max-width: 320px; margin: 0; color: #a4a8b6; font-size: 11px; line-height: 1.9; }
+.admin-login__visual { position: absolute; right: 10%; bottom: 45px; width: 220px; height: 220px; }
+.admin-login__orbit { position: absolute; top: 50%; left: 50%; border: 1px solid rgba(159,233,221,.23); border-radius: 50%; transform: translate(-50%, -50%); }
+.admin-login__orbit--outer { width: 100%; height: 100%; box-shadow: 0 0 0 18px rgba(159,233,221,.025), 0 0 0 39px rgba(159,233,221,.018); }
+.admin-login__orbit--inner { width: 67%; height: 67%; border-color: rgba(198,167,255,.32); transform: translate(-50%, -50%) rotateX(58deg) rotate(-28deg); }
+.admin-login__core { position: absolute; top: 50%; left: 50%; display: grid; width: 65px; height: 65px; place-items: center; border: 1px solid rgba(159,233,221,.48); color: #9fe9dd; background: rgba(10,11,18,.7); font: 11px 'DM Mono', monospace; transform: translate(-50%, -50%) rotate(45deg); }
+.admin-login__node { position: absolute; width: 7px; height: 7px; border-radius: 50%; background: #c6a7ff; box-shadow: 0 0 15px rgba(198,167,255,.8); }
+.admin-login__node--one { top: 14%; left: 28%; }
+.admin-login__node--two { right: 8%; bottom: 28%; background: #9fe9dd; box-shadow: 0 0 15px rgba(159,233,221,.8); }
+.admin-login__meta { position: relative; z-index: 1; display: flex; justify-content: space-between; gap: 12px; margin-top: auto; color: #777d8c; font: 8px 'DM Mono', monospace; letter-spacing: .08em; }
+.admin-login__card { display: flex; flex-direction: column; justify-content: center; width: auto; padding: 42px clamp(28px, 5vw, 62px); border: 1px solid rgba(225,229,255,.12); border-left: 0; background: rgba(17,19,28,.94); }
+.admin-login__card-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 50px; }
+.admin-login__lock { display: grid; width: 31px; height: 31px; place-items: center; border: 1px solid rgba(159,233,221,.3); color: #9fe9dd; font: 9px 'DM Mono', monospace; }
+.admin-login__card .admin-kicker { margin-bottom: 0; }
+.admin-login__card h1 { margin: 10px 0 8px; font-size: clamp(34px, 4vw, 48px); }
+.admin-login__card form { margin-top: 28px; }
+.admin-token-field { position: relative; }
+.admin-token-field input { padding-right: 58px; }
+.admin-token-field button { position: absolute; top: 50%; right: 10px; padding: 5px; border: 0; color: #9fe9dd; background: transparent; font-size: 9px; cursor: pointer; transform: translateY(-50%); }
+.admin-token-hint { margin: -4px 0 2px; color: #777d8c; font-size: 9px; line-height: 1.6; }
+.admin-login__card .admin-button { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 46px; margin-top: 8px; padding-inline: 15px; }
+.admin-login__footer-link { display: flex; justify-content: space-between; margin-top: 28px; color: #a4a8b6; font-size: 10px; }
+.admin-login__footer-link span { color: #9fe9dd; }
+.admin-login__footer { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 15px; padding: 16px 2px 0; border-top: 1px solid rgba(225,229,255,.1); color: #777d8c; font: 8px 'DM Mono', monospace; letter-spacing: .08em; }
+.admin-login__footer i { color: #9fe9dd; font-style: normal; }
 .admin-kicker { color: #9fe9dd; font: 9px 'DM Mono', monospace; letter-spacing: .13em; }
 h1 { margin: 13px 0; font-size: clamp(32px, 5vw, 48px); font-weight: 500; letter-spacing: -.06em; }
 h1 span { color: #9fe9dd; }
@@ -469,5 +533,18 @@ textarea { min-height: 360px; resize: vertical; line-height: 1.7; }
 .admin-row-actions button:disabled { opacity: .4; cursor: not-allowed; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; clip-path: inset(50%); border: 0; }
 @media (max-width: 900px) { .admin-layout { grid-template-columns: 175px minmax(0, 1fr); } .admin-stat-grid { grid-template-columns: repeat(2, 1fr); } .admin-inquiry-columns { grid-template-columns: 1fr; } }
+@media (max-width: 760px) { .admin-login { grid-template-columns: 1fr; width: min(520px, calc(100% - 32px)); min-height: 0; padding-top: 80px; padding-bottom: 24px; } .admin-login__header-label { display: none; } .admin-back { top: 48px; } .admin-login__intro { min-height: 330px; padding: 24px; } .admin-login__monogram { margin-bottom: 23px; } .admin-login__intro h2 { font-size: clamp(34px, 9vw, 48px); } .admin-login__copy { max-width: 270px; } .admin-login__visual { right: 15px; bottom: 36px; width: 130px; height: 130px; opacity: .78; } .admin-login__core { width: 43px; height: 43px; } .admin-login__meta { max-width: 100%; font-size: 7px; } .admin-login__meta span:last-child { text-align: right; } .admin-login__card { min-height: 440px; padding: 28px 24px; border-top: 0; border-left: 1px solid rgba(225,229,255,.12); } .admin-login__card-top { margin-bottom: 35px; } .admin-login__footer { grid-column: 1; flex-direction: column; padding-inline: 8px; } }
 @media (max-width: 620px) { .admin-header { padding: 0 16px; } .admin-role { display: none; } .admin-layout { display: block; } .admin-sidebar { flex-direction: row; gap: 3px; padding: 8px 12px; overflow-x: auto; border-right: 0; border-bottom: 1px solid rgba(225,229,255,.1); } .admin-sidebar .admin-kicker, .admin-sidebar__public { display: none; } .admin-sidebar button { flex: 0 0 auto; padding: 0 10px; font-size: 10px; } .admin-main { padding: 26px 16px; } .admin-title-row { align-items: end; } .admin-stat-grid { gap: 8px; } .admin-stat-card { min-height: 132px; padding: 13px; } .admin-stat-card span { font-size: 7px; } .admin-stat-card strong { font-size: 28px; } .admin-stat-card small { font-size: 9px; } .admin-panel { padding: 15px; } .admin-editor-heading { align-items: end; } .admin-crud-form, .admin-role-form { grid-template-columns: 1fr; } .admin-role-form fieldset { grid-template-columns: 1fr; } }
+
+:global(html[data-theme='nebula']) .admin-page { color: var(--ink); background: var(--background); }
+:global(html[data-theme='nebula']) .admin-login__intro, :global(html[data-theme='nebula']) .admin-login__card,
+:global(html[data-theme='nebula']) .admin-header, :global(html[data-theme='nebula']) .admin-stat-card,
+:global(html[data-theme='nebula']) .admin-panel { border-color: var(--line); background: linear-gradient(145deg, rgba(22,27,52,.94), rgba(13,17,34,.96)); }
+:global(html[data-theme='nebula']) .admin-page p, :global(html[data-theme='nebula']) .admin-stat-card span,
+:global(html[data-theme='nebula']) .admin-stat-card small, :global(html[data-theme='nebula']) .admin-table th { color: var(--muted); }
+:global(html[data-theme='nebula']) .admin-crud-form { border-color: var(--line); background: rgba(185,196,255,.035); }
+:global(html[data-theme='nebula']) .admin-crud-form input:not([type="checkbox"]),
+:global(html[data-theme='nebula']) .admin-crud-form select, :global(html[data-theme='nebula']) .admin-crud-form textarea { border-color: var(--line); color: var(--ink); background: #0a0e20; }
+:global(html[data-theme='nebula']) .admin-sidebar { border-color: var(--line); background: rgba(17,22,42,.65); }
+:global(html[data-theme='nebula']) .admin-button--primary { border-color: var(--mint); color: #0a0b18; background: var(--mint); }
 </style>

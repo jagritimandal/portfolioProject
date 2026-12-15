@@ -1,16 +1,25 @@
 import { Router } from 'express'
 import * as contentController from '../controllers/contentController.js'
 import { getHealth } from '../controllers/healthController.js'
+import * as authController from '../controllers/authController.js'
 import * as menuController from '../controllers/menuController.js'
 import * as roleController from '../controllers/roleController.js'
 import * as submissionController from '../controllers/submissionController.js'
 import * as visitorController from '../controllers/visitorController.js'
 import { assignVisitorRole } from '../middleware/assignVisitorRole.js'
 import { requirePermission } from '../middleware/requirePermission.js'
+import { requireUserSession } from '../middleware/requireUserSession.js'
 
 const router = Router()
 
 router.get('/health', getHealth)
+
+// Super-admin authentication.
+router.post('/auth/setup', authController.setupSuperAdmin)
+router.post('/auth/login', authController.login)
+router.get('/auth/session', requireUserSession, authController.getSession)
+router.post('/auth/password', requireUserSession, authController.changePassword)
+router.post('/auth/logout', authController.logout)
 
 // Public visitor access: portfolio reads and inquiry submissions.
 router.get('/profile', assignVisitorRole, contentController.getProfile)

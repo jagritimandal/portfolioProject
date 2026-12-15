@@ -1,5 +1,10 @@
 export const apiCatalog = [
   ['GET', '/api/health'],
+  ['POST', '/api/auth/setup'],
+  ['POST', '/api/auth/login'],
+  ['GET', '/api/auth/session'],
+  ['POST', '/api/auth/password'],
+  ['POST', '/api/auth/logout'],
   ['GET', '/api/profile'],
   ['GET', '/api/skills'],
   ['GET', '/api/experience'],
