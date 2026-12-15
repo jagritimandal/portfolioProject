@@ -22,7 +22,7 @@ function createOrbit() {
 
   const coreGeometry = new THREE.IcosahedronGeometry(1.03, 2)
   const coreMaterial = new THREE.MeshBasicMaterial({
-    color: 0x9fe9dd,
+    color: 0xff72b6,
     wireframe: true,
     transparent: true,
     opacity: 0.7,
@@ -33,7 +33,7 @@ function createOrbit() {
   const inner = new THREE.Mesh(
     new THREE.IcosahedronGeometry(0.64, 1),
     new THREE.MeshBasicMaterial({
-      color: 0xc6a7ff,
+      color: 0xd8abff,
       wireframe: true,
       transparent: true,
       opacity: 0.38,
@@ -76,7 +76,7 @@ function createOrbit() {
   const particles = new THREE.Points(
     particleGeometry,
     new THREE.PointsMaterial({
-      color: 0xddd5ff,
+      color: 0xffd7ec,
       size: 0.018,
       transparent: true,
       opacity: 0.7,

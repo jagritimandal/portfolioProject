@@ -1,5 +1,5 @@
 ﻿const THEME_KEY = 'portfolio:theme'
-const THEMES = new Set(['orbital', 'nebula'])
+const THEMES = new Set(['orbital', 'light'])
 
 export function getSavedTheme() {
   try {

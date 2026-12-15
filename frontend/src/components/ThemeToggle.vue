@@ -2,8 +2,12 @@
 import { computed, ref } from 'vue'
 import { setTheme } from '../services/theme.js'
 
-const theme = ref(document.documentElement.dataset.theme || 'orbital')
-const targetTheme = computed(() => theme.value === 'orbital' ? 'nebula' : 'orbital')
+// Normalize an old saved Rose Gold theme after switching to the two-theme set.
+const theme = ref(setTheme(document.documentElement.dataset.theme || 'orbital'))
+const themeCycle = ['orbital', 'light']
+const themeNames = { orbital: 'VIOLET POWER', light: 'LIGHT' }
+const targetTheme = computed(() => themeCycle[(themeCycle.indexOf(theme.value) + 1) % themeCycle.length])
+const targetName = computed(() => themeNames[targetTheme.value])
 
 function toggleTheme() {
   theme.value = setTheme(targetTheme.value)
@@ -14,11 +18,11 @@ function toggleTheme() {
   <button
     class="theme-toggle"
     type="button"
-    :aria-label="`Switch to ${targetTheme} theme`"
-    :title="`Switch to ${targetTheme} theme`"
+    :aria-label="`Switch to ${targetName} theme`"
+    :title="`Switch to ${targetName} theme`"
     @click="toggleTheme"
   >
-    <svg v-if="theme === 'orbital'" viewBox="0 0 24 24" aria-hidden="true">
+    <svg v-if="targetTheme === 'light'" viewBox="0 0 24 24" aria-hidden="true">
       <circle cx="12" cy="12" r="3.5" />
       <path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42" />
     </svg>
@@ -26,7 +30,7 @@ function toggleTheme() {
       <path d="M20.2 15.4A8.5 8.5 0 0 1 8.6 3.8 8.7 8.7 0 1 0 20.2 15.4Z" />
       <path d="M16.5 3v4m-2-2h4" />
     </svg>
-    <span>{{ targetTheme === 'nebula' ? 'NEBULA' : 'ORBITAL' }}</span>
+    <span>{{ targetName }}</span>
   </button>
 </template>
 

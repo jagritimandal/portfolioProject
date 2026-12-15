@@ -97,26 +97,22 @@ onBeforeUnmount(() => {
 })
 
 const skills = [
-  { title: 'Backend', items: 'Node.js · Express.js · C#/.NET · REST APIs' },
-  { title: 'Frontend', items: 'Vue.js · Flutter' },
-  { title: 'Databases', items: 'MySQL · PostgreSQL · MongoDB' },
-  { title: 'AI / ML', items: 'Python fundamentals · Machine learning fundamentals' },
+  { title: 'Backend Development', items: ['Node.js', 'Express.js', '.NET', 'REST API', 'JWT Authentication'] },
+  { title: 'Frontend Development', items: ['JavaScript', 'React.js', 'Vue.js', 'HTML5', 'CSS3'] },
+  { title: 'Database Management', items: ['MongoDB', 'MySQL', 'PostgreSQL'] },
+  { title: 'Programming', items: ['Python', 'JavaScript', 'C#'] },
+  { title: 'AI & Machine Learning', items: ['Machine Learning', 'Deep Learning', 'LLMs', 'OpenCV', 'CNN'] },
+  { title: 'Cloud & DevOps', items: ['AWS', 'CI/CD', 'Git', 'GitHub', 'Linux'] },
+  { title: 'Tools & Design', items: ['VS Code', 'Postman', 'Figma', 'AG Grid'] },
 ]
 
 const experience = [
   {
-    date: 'APR 2026 — PRESENT',
-    role: 'Backend Lead',
+    date: '2025 — PRESENT',
+    role: 'Full Stack Developer',
     organization: 'HRMS Project · DevFloww',
     description:
       'Led backend architecture and API development, defined database schemas and validation strategies, and implemented role-based authentication and authorization.',
-  },
-  {
-    date: '2025 — PRESENT',
-    role: 'Full Stack Developer',
-    organization: 'DevFloww',
-    description:
-      'Built and maintained APIs, business workflows, database structures, and authentication features while collaborating with frontend teams.',
   },
   {
     date: 'JUL 2024 — AUG 2024',
@@ -254,22 +250,30 @@ const experience = [
           <p class="eyebrow">03 / EXPERIENCE</p>
           <h2>Learning through<br /><span>shipping real work.</span></h2>
         </div>
-        <div class="experience-list">
+        <div class="experience-stage">
+          <svg class="experience-stage__network" viewBox="0 0 1200 360" preserveAspectRatio="none" aria-hidden="true">
+            <path d="M0 252 180 130 360 230 560 84 760 197 960 78 1200 165M95 0l130 315 215-180 150 205 200-228 210 245 200-135M0 90l330 120 165-170 290 230 210-170 205 75" />
+            <circle cx="180" cy="130" r="3" /><circle cx="560" cy="84" r="4" /><circle cx="960" cy="78" r="3" /><circle cx="760" cy="197" r="3" />
+          </svg>
+          <aside class="experience-console" aria-label="Career overview">
+            <div class="experience-console__top"><span><i></i> CAREER TRACE</span><small>JM / 03</small></div>
+            <p class="experience-console__file">PROFESSIONAL_PROFILE.LOG</p>
+            <div class="experience-console__line"><span>FOCUS</span><strong>Full Stack<br />Applied AI / ML</strong></div>
+            <div class="experience-console__line"><span>STATUS</span><strong>Open to opportunities</strong></div>
+            <div class="experience-console__signal"><i></i> EXPERIENCE INDEX READY</div>
+          </aside>
+          <div class="experience-list" @pointerdown.stop @pointerup.stop>
           <article v-for="(item, index) in experience" :key="item.role" class="experience-item">
-            <div class="experience-item__index">0{{ index + 1 }}</div>
+            <div class="experience-item__top"><span class="experience-item__index">0{{ index + 1 }}</span><span class="experience-item__date">{{ item.date }}</span></div>
             <div class="experience-item__content">
-              <p class="experience-item__date">{{ item.date }}</p>
               <h3>{{ item.role }}</h3>
               <p class="experience-item__org">{{ item.organization }}</p>
               <p class="experience-item__description">{{ item.description }}</p>
             </div>
-            <span class="experience-item__arrow" aria-hidden="true">↗</span>
+            <span class="experience-item__signal"><i></i> CAREER RECORD</span>
           </article>
         </div>
-        <p class="experience__note">
-          The two DevFloww entries are shown as listed on my resume; role dates and relationship are
-          being confirmed.
-        </p>
+        </div>
       </section>
 
       <section v-else-if="slide.id === 'contact'" id="contact" tabindex="-1" class="contact section-wrap section-block">
@@ -294,7 +298,6 @@ const experience = [
       </div>
       <nav class="slide-controls" aria-label="Slide navigation">
         <button type="button" :disabled="activeSlide === 0" aria-label="Previous slide" @click="goToSlide(activeSlide - 1)">←</button>
-        <span aria-live="polite"><strong>0{{ activeSlide + 1 }}</strong> / 0{{ slides.length }} <span class="slide-controls__label">{{ slides[activeSlide].label }}</span></span>
         <button type="button" :disabled="activeSlide === slides.length - 1" aria-label="Next slide" @click="goToSlide(activeSlide + 1)">→</button>
       </nav>
     </main>

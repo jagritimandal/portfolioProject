@@ -8,11 +8,21 @@ let finePointerQuery
 
 function handleMove(event) {
   if (!enabled || event.pointerType !== 'mouse') return
+  updatePosition(event)
+}
+
+function handleMouseMove(event) {
+  if (!enabled) return
+  updatePosition(event)
+}
+
+function updatePosition(event) {
   const position = `translate3d(${event.clientX}px, ${event.clientY}px, 0)`
   ring.value?.style.setProperty('--cursor-position', position)
   point.value?.style.setProperty('--cursor-position', position)
   ring.value?.classList.add('is-visible')
   point.value?.classList.add('is-visible')
+  document.documentElement.classList.add('is-cursor-visible')
 }
 
 function handlePointerOver(event) {
@@ -26,6 +36,7 @@ function handlePointerOut(event) {
   if (event.relatedTarget) return
   ring.value?.classList.remove('is-visible', 'is-interactive')
   point.value?.classList.remove('is-visible')
+  document.documentElement.classList.remove('is-cursor-visible')
 }
 
 function handlePointerDown(event) {
@@ -44,6 +55,7 @@ onMounted(() => {
   enabled = true
   document.documentElement.classList.add('has-custom-cursor')
   window.addEventListener('pointermove', handleMove, { passive: true })
+  window.addEventListener('mousemove', handleMouseMove, { passive: true })
   window.addEventListener('pointerover', handlePointerOver, { passive: true })
   window.addEventListener('pointerout', handlePointerOut, { passive: true })
   window.addEventListener('pointerdown', handlePointerDown, { passive: true })
@@ -53,7 +65,9 @@ onMounted(() => {
 onBeforeUnmount(() => {
   if (!enabled) return
   document.documentElement.classList.remove('has-custom-cursor')
+  document.documentElement.classList.remove('is-cursor-visible')
   window.removeEventListener('pointermove', handleMove)
+  window.removeEventListener('mousemove', handleMouseMove)
   window.removeEventListener('pointerover', handlePointerOver)
   window.removeEventListener('pointerout', handlePointerOut)
   window.removeEventListener('pointerdown', handlePointerDown)
@@ -113,8 +127,15 @@ onBeforeUnmount(() => {
 .custom-cursor-ring.is-interactive { width: 48px; height: 48px; border-color: #c6a7ff; background: rgba(198, 167, 255, .08); }
 .custom-cursor-ring.is-pressed { width: 27px; height: 27px; }
 
-html.has-custom-cursor,
-html.has-custom-cursor * { cursor: none !important; }
+html.has-custom-cursor.is-cursor-visible,
+html.has-custom-cursor.is-cursor-visible * { cursor: none !important; }
+
+html[data-theme='light'] .custom-cursor-ring { border-color: #74175f; background: rgba(116,23,95,.08); box-shadow: 0 0 0 3px rgba(116,23,95,.12), 0 0 18px rgba(116,23,95,.22); }
+html[data-theme='light'] .custom-cursor-ring > span { border-color: #41204b; background: #74175f; }
+html[data-theme='light'] .custom-cursor-ring::before { border-color: rgba(116,23,95,.42); }
+html[data-theme='light'] .custom-cursor-ring::after { border-color: rgba(65,32,75,.3); }
+html[data-theme='light'] .custom-cursor-ring.is-interactive { border-color: #41204b; background: rgba(116,23,95,.14); }
+html[data-theme='light'] .custom-cursor-point { background: #301638; box-shadow: 0 0 0 2px rgba(255,255,255,.9); }
 
 @media (prefers-reduced-motion: reduce) {
   .custom-cursor-ring { transition: opacity .01ms linear; }
