@@ -16,8 +16,8 @@ app.use(errorHandler)
 try {
   await initializeDatabase()
   await syncOwnerCredential(process.env.ADMIN_API_TOKEN)
-  if (!process.env.ADMIN_API_TOKEN || process.env.ADMIN_API_TOKEN.length < 32 || process.env.ADMIN_API_TOKEN.startsWith('replace-with-')) {
-    console.warn('Owner API disabled: set a long random ADMIN_API_TOKEN in backend/.env.')
+  if (!process.env.ADMIN_SETUP_TOKEN || process.env.ADMIN_SETUP_TOKEN.length < 32 || process.env.ADMIN_SETUP_TOKEN.startsWith('replace-with-')) {
+    console.warn('First administrator setup is disabled: set a long random ADMIN_SETUP_TOKEN in backend/.env before creating the first account.')
   }
   console.log(`MySQL connected: ${process.env.DB_NAME || 'portfolio_db'}`)
   app.listen(port, () => {
@@ -26,7 +26,7 @@ try {
     for (const [method, route] of apiCatalog) {
       console.log(`  ${method.padEnd(6)} http://localhost:${port}${route}`)
     }
-    console.log('Admin routes require an owner bearer token.')
+    console.log('Admin dashboard sign-in uses administrator credentials and an HTTP-only session cookie.')
   })
 } catch (error) {
   console.error('Could not initialize MySQL database:', error.message)

@@ -64,6 +64,39 @@ export async function findUserForLogin(identifier) {
   return rows[0] || null
 }
 
+export async function linkGoogleIdentity({ subject, email }) {
+  const connection = await database.getConnection()
+  try {
+    await connection.beginTransaction()
+    const [rows] = await connection.execute(
+      `SELECT id, username, email, google_subject, is_active, must_change_password
+       FROM users WHERE email = ? LIMIT 1 FOR UPDATE`,
+      [email],
+    )
+    const user = rows[0]
+    if (!user || !user.is_active || (user.google_subject && user.google_subject !== subject)) {
+      await connection.rollback()
+      return null
+    }
+    if (!user.google_subject) {
+      await connection.execute('UPDATE users SET google_subject = ? WHERE id = ?', [subject, user.id])
+    }
+    await connection.commit()
+    return {
+      id: user.id,
+      username: user.username,
+      email: user.email,
+      mustChangePassword: Boolean(user.must_change_password),
+    }
+  } catch (error) {
+    await connection.rollback()
+    if (error.code === 'ER_DUP_ENTRY') return null
+    throw error
+  } finally {
+    connection.release()
+  }
+}
+
 export async function recordLoginFailure(user) {
   const attempts = Number(user.failed_login_attempts) + 1
   const shouldLock = attempts >= MAX_LOGIN_ATTEMPTS

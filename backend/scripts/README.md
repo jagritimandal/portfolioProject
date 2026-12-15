@@ -6,3 +6,7 @@
 - Keep startup table checks in `db.js` in sync with the schema migrations.
 - Migration `005_admin_users.sql` creates admin account records with hashed-password storage, role assignment, forced password-change state, and login lockout fields. It intentionally does not insert an account or password; create the super-admin through a one-time setup flow.
 - Migration `006_auth_sessions.sql` stores only hashes of random session tokens; raw tokens are sent to the browser only in an HTTP-only cookie.
+- Migration `007_google_admin_identity.sql` adds a Google subject link to administrator accounts. Apply it to an existing database before enabling Google sign-in; new databases get the column during startup schema creation.
+- Migration `008_seed_portfolio_content.sql` copies the current static profile, skills, experience, and resume content into their existing JSON records. It only fills the initial empty values so later content edits remain intact.
+- Migration `009_portfolio_seo_content.sql` moves the document title and search description into the profile content record without replacing existing values.
+- Migration `010_public_primary_menus.sql` seeds Projects and Services in the public navigation. Active primary menu entries assigned to the visitor role are served to the portfolio frontend from `GET /api/menus`.

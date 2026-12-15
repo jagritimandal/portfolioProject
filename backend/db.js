@@ -54,6 +54,7 @@ export async function initializeDatabase() {
       id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
       username VARCHAR(64) NOT NULL UNIQUE,
       email VARCHAR(320) NULL UNIQUE,
+      google_subject VARCHAR(255) NULL UNIQUE,
       password_hash VARCHAR(255) NOT NULL,
       role_id SMALLINT UNSIGNED NOT NULL,
       is_active BOOLEAN NOT NULL DEFAULT TRUE,

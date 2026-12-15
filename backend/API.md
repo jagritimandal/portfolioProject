@@ -3,13 +3,15 @@
 ## Roles
 
 - `visitor`: anonymous role; public routes allow portfolio reads and contact or meeting submissions.
-- `owner`: the `ADMIN_API_TOKEN` is stored as a SHA-256 hash in `api_credentials` and resolves to the owner role; the owner can manage content and read private submissions.
+- `owner`: administrator accounts sign in with a username or email and password. The server issues an eight-hour HTTP-only, same-site session cookie. The first account must change its password before opening the dashboard.
 
-The MySQL RBAC schema uses `roles`, `permissions`, `role_permissions`, and `api_credentials`. Startup seeds visitor and owner roles and their permissions. It syncs the configured owner token hash; the raw token is never stored in MySQL. Replace the sample token with a random value at least 32 characters long. A sample token is rejected and disables owner routes.
+The MySQL RBAC schema uses `roles`, `permissions`, `role_permissions`, `users`, and `auth_sessions`. Startup seeds visitor and owner roles and their permissions. To create the first administrator, set a random `ADMIN_SETUP_TOKEN` of at least 32 characters in `backend/.env`, start the API, then call `POST /api/auth/setup` once with `{ username, email?, password, setupToken }`. Use an initial password of at least 8 characters. The setup endpoint rejects further account creation after the first user exists. The setup token is only needed for this one-time request.
 
-The `menu_items` table stores ordered primary, footer, and admin navigation entries associated with a role. Its setup is in the separate `scripts/migrations/003_menu_items.sql` migration. The owner dashboard provides menu and role CRUD screens. Built-in `visitor` and `owner` roles cannot be deleted or renamed; roles referenced by menu items or API credentials cannot be deleted.
+`ADMIN_API_TOKEN` remains available for direct API clients that use bearer authentication. The frontend dashboard uses administrator sessions instead. If configuring the optional bearer token, use a random value of at least 32 characters; the raw value is never stored in MySQL.
 
-The owner token and MySQL connection are read from the backend environment. Copy `.env.example` to `.env`, set your local MySQL password and a long random owner token, and create the `portfolio_db` database before starting the backend. You can run `scripts/migrations/001_initial_schema.sql` in MySQL Workbench to create it. `.env` is ignored by Git. The backend also creates its tables and initial empty portfolio records on startup.
+The `menu_items` table stores ordered primary, footer, and admin navigation entries associated with a role. Its setup is in the separate `scripts/migrations/003_menu_items.sql` migration. The owner dashboard provides menu and role CRUD screens. Active primary entries assigned to the `visitor` role are returned by the public navigation endpoint and rendered by the portfolio. Apply `scripts/migrations/010_public_primary_menus.sql` to seed Projects and Services for existing databases. Built-in `visitor` and `owner` roles cannot be deleted or renamed; roles referenced by menu items or API credentials cannot be deleted.
+
+The MySQL connection and auth settings are read from `backend/.env`. Set your local MySQL password, `ADMIN_SETUP_TOKEN`, and (for Google sign-in) `GOOGLE_CLIENT_ID` to the same OAuth Client ID used by `frontend/.env` as `VITE_GOOGLE_CLIENT_ID`. Add your development and production website origins to the OAuth client's authorized JavaScript origins. On an existing database, apply `scripts/migrations/007_google_admin_identity.sql` before using Google sign-in. Run `scripts/migrations/008_seed_portfolio_content.sql` and `009_portfolio_seo_content.sql` once to copy the current frontend portfolio content into the database; these seeds only fill initial empty values. Create the `portfolio_db` database before starting the backend. You can run `scripts/migrations/001_initial_schema.sql` in MySQL Workbench to create it. `.env` is ignored by Git. The backend also creates its tables and initial empty portfolio records on startup.
 
 ## Routes
 
@@ -18,10 +20,12 @@ The owner token and MySQL connection are read from the backend environment. Copy
 | GET | `/api/health` | Public | Backend and MySQL health |
 | POST | `/api/auth/setup` | One-time | Create the first super-admin using `ADMIN_SETUP_TOKEN`; provide `{ username, email?, password, setupToken }` |
 | POST | `/api/auth/login` | Public | Sign in with `{ identifier, password }`; sets an HTTP-only session cookie |
+| POST | `/api/auth/google` | Public | Verify a Google Identity Services credential and sign in an existing admin with the same verified email |
 | GET | `/api/auth/session` | Session | Check the current admin session and first-login password-change status |
 | POST | `/api/auth/password` | Session | Change password with `{ oldPassword, newPassword }` |
 | POST | `/api/auth/logout` | Public | Revoke the current session and clear its cookie |
 | GET | `/api/profile` | Visitor | Public profile |
+| GET | `/api/menus` | Public | Active primary navigation entries assigned to the visitor role |
 | GET | `/api/skills` | Visitor | Skills list |
 | GET | `/api/experience` | Visitor | Experience list |
 | GET | `/api/projects` | Visitor | Projects list |

@@ -12,6 +12,13 @@ export async function findAllMenuItems() {
   return rows
 }
 
+export async function findPublicPrimaryMenuItems() {
+  const [rows] = await database.execute(
+    `${menuSelect} WHERE m.menu_group = 'primary' AND m.is_active = TRUE AND r.name = 'visitor' ORDER BY m.sort_order, m.id`,
+  )
+  return rows
+}
+
 export async function findMenuItemById(id) {
   const [rows] = await database.execute(`${menuSelect} WHERE m.id = ?`, [id])
   return rows[0] ?? null

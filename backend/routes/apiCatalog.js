@@ -12,6 +12,7 @@ export const apiCatalog = [
   ['GET', '/api/projects/:id'],
   ['GET', '/api/services'],
   ['GET', '/api/resume'],
+  ['GET', '/api/menus'],
   ['POST', '/api/contact'],
   ['POST', '/api/meeting-requests'],
   ['POST', '/api/visits'],

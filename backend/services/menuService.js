@@ -2,6 +2,7 @@ import {
   deleteMenuItemById,
   findAllMenuItems,
   findMenuItemById,
+  findPublicPrimaryMenuItems,
   insertMenuItem,
   updateMenuItemById,
 } from '../models/menuModel.js'
@@ -55,6 +56,10 @@ async function validateRole(roleId) {
 
 export async function listMenuItems() {
   return findAllMenuItems()
+}
+
+export async function listPublicPrimaryMenuItems() {
+  return findPublicPrimaryMenuItems()
 }
 
 export async function getMenuItem(id) {

@@ -2,16 +2,23 @@
 import { computed, onMounted, ref } from 'vue'
 import ThemeToggle from './ThemeToggle.vue'
 
-const tokenKey = 'portfolio:admin-token'
-const token = ref(sessionStorage.getItem(tokenKey) || '')
-const tokenVisible = ref(false)
+const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID
+const googleButton = ref(null)
+const identifier = ref('')
+const password = ref('')
+const oldPassword = ref('')
+const newPassword = ref('')
+const showLoginPassword = ref(false)
+const showCurrentPassword = ref(false)
+const showNewPassword = ref(false)
 const authenticated = ref(false)
+const mustChangePassword = ref(false)
 const busy = ref(false)
 const errorMessage = ref('')
 const notice = ref('')
 const activeTab = ref('overview')
 const activeContent = ref('projects')
-const contentText = ref('')
+const contentDraft = ref(null)
 const visitorTotals = ref({ uniqueVisitors: 0, countedVisits: 0 })
 const submissions = ref({ contact: [], meetings: [] })
 const roles = ref([])
@@ -31,14 +38,112 @@ const contentTabs = [
   { id: 'resume', label: 'Resume' },
 ]
 
+const contentCollections = new Set(['skills', 'experience', 'projects', 'services'])
+const contentFieldDefinitions = {
+  profile: [
+    { key: 'fullName', label: 'Full name' }, { key: 'monogram', label: 'Monogram' },
+    { key: 'pageTitle', label: 'SEO · Page title' }, { key: 'metaDescription', label: 'SEO · Description', multiline: true },
+    { key: 'roleTitle', label: 'Role title' }, { key: 'heroEyebrow', label: 'Home · Eyebrow' },
+    { key: 'heroTitle', label: 'Home · Main heading' }, { key: 'heroTitleAccent', label: 'Home · Heading accent' },
+    { key: 'availabilityLabel', label: 'Home · Availability label' }, { key: 'availability', label: 'Home · Availability' },
+    { key: 'heroSummary', label: 'Home · Summary', multiline: true },
+    { key: 'heroExperienceLabel', label: 'Home · Experience link' }, { key: 'heroContactLabel', label: 'Home · Contact link' },
+    { key: 'heroNote', label: 'Home · Note' }, { key: 'toolkitLabel', label: 'Home · Toolkit label' },
+    { key: 'toolkitOne', label: 'Home · Toolkit item 1' }, { key: 'toolkitOneMeta', label: 'Home · Toolkit item 1 detail' },
+    { key: 'toolkitTwo', label: 'Home · Toolkit item 2' }, { key: 'toolkitTwoMeta', label: 'Home · Toolkit item 2 detail' },
+    { key: 'toolkitThree', label: 'Home · Toolkit item 3' }, { key: 'toolkitThreeMeta', label: 'Home · Toolkit item 3 detail' },
+    { key: 'aboutEyebrow', label: 'About · Eyebrow' }, { key: 'aboutHeading', label: 'About · Main heading' },
+    { key: 'aboutHeadingAccent', label: 'About · Heading accent' },
+    { key: 'aboutParagraphOne', label: 'About · Paragraph 1', multiline: true },
+    { key: 'aboutParagraphTwo', label: 'About · Paragraph 2', multiline: true },
+    { key: 'educationLabel', label: 'About · Education label' }, { key: 'degree', label: 'About · Degree' },
+    { key: 'institution', label: 'About · Institution' }, { key: 'academicResult', label: 'About · Result' },
+    { key: 'skillsEyebrow', label: 'Skills · Eyebrow' }, { key: 'skillsHeading', label: 'Skills · Main heading' },
+    { key: 'skillsHeadingAccent', label: 'Skills · Heading accent' },
+    { key: 'skillsAside', label: 'Skills · Introduction', multiline: true },
+    { key: 'skillsHint', label: 'Skills · Interaction hint' }, { key: 'skillsCaption', label: 'Skills · Caption' },
+    { key: 'skillsFootnote', label: 'Skills · Footnote', multiline: true },
+    { key: 'experienceEyebrow', label: 'Experience · Eyebrow' },
+    { key: 'experienceHeading', label: 'Experience · Main heading' },
+    { key: 'experienceHeadingAccent', label: 'Experience · Heading accent' },
+    { key: 'experienceConsoleLabel', label: 'Experience · Console label' },
+    { key: 'experienceFileLabel', label: 'Experience · File label' },
+    { key: 'experienceFocus', label: 'Experience · Focus' }, { key: 'experienceStatus', label: 'Experience · Status' },
+    { key: 'experienceSignal', label: 'Experience · Signal' }, { key: 'experienceRecordLabel', label: 'Experience · Record label' },
+    { key: 'projectsEyebrow', label: 'Projects · Eyebrow' }, { key: 'projectsHeading', label: 'Projects · Main heading' },
+    { key: 'projectsHeadingAccent', label: 'Projects · Heading accent' },
+    { key: 'servicesEyebrow', label: 'Services · Eyebrow' }, { key: 'servicesHeading', label: 'Services · Main heading' },
+    { key: 'servicesHeadingAccent', label: 'Services · Heading accent' },
+    { key: 'contactEyebrow', label: 'Contact · Eyebrow' }, { key: 'contactHeading', label: 'Contact · Main heading' },
+    { key: 'contactHeadingAccent', label: 'Contact · Heading accent' },
+    { key: 'contactDescription', label: 'Contact · Description', multiline: true },
+    { key: 'contactEmail', label: 'Contact · Email', inputType: 'email' }, { key: 'contactActionLabel', label: 'Contact · Button label' },
+    { key: 'resumeLabel', label: 'Resume · Button label' }, { key: 'footerRole', label: 'Footer · Role line' },
+    { key: 'footerBackLabel', label: 'Footer · Home link' }, { key: 'visitorCountLabel', label: 'Footer · Visitor count label' },
+  ],
+  resume: [
+    { key: 'title', label: 'Resume title' }, { key: 'url', label: 'Resume URL', inputType: 'url' },
+    { key: 'fileName', label: 'File name' }, { key: 'description', label: 'Description', multiline: true },
+  ],
+  skills: [
+    { key: 'title', label: 'Skill group' }, { key: 'items', label: 'Skills (separate with commas)', list: true },
+    { key: 'description', label: 'Description', multiline: true },
+  ],
+  experience: [
+    { key: 'role', label: 'Role' }, { key: 'date', label: 'Date' },
+    { key: 'organization', label: 'Organization' }, { key: 'description', label: 'Description', multiline: true },
+  ],
+  projects: [
+    { key: 'title', label: 'Project name' }, { key: 'slug', label: 'URL slug' },
+    { key: 'description', label: 'Description', multiline: true },
+    { key: 'technologies', label: 'Technologies (separate with commas)', list: true },
+    { key: 'repositoryUrl', label: 'Repository URL', inputType: 'url' },
+    { key: 'liveUrl', label: 'Live project URL', inputType: 'url' },
+    { key: 'imageUrl', label: 'Image URL', inputType: 'url' },
+  ],
+  services: [
+    { key: 'title', label: 'Service name' }, { key: 'description', label: 'Description', multiline: true },
+    { key: 'features', label: 'Features (separate with commas)', list: true },
+  ],
+}
+
+function contentField(key, value, type) {
+  const known = contentFieldDefinitions[type]?.find((field) => field.key === key)
+  if (known) return { ...known, type: known.list ? 'list' : known.multiline ? 'textarea' : known.inputType || 'text' }
+  const fieldType = typeof value === 'boolean' ? 'boolean'
+    : typeof value === 'number' ? 'number'
+      : Array.isArray(value) && value.every((item) => typeof item === 'string') ? 'list'
+        : value !== null && typeof value === 'object' ? 'json'
+          : /description|summary|bio|details|content/i.test(key) ? 'textarea' : 'text'
+  return { key, label: key.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[_-]/g, ' ').replace(/^./, (char) => char.toUpperCase()), type: fieldType }
+}
+
+function fieldsForContent(values, type) {
+  const keys = Object.keys(values || {}).filter((key) => key !== 'id')
+  if (!keys.length) return contentFieldDefinitions[type].map((field) => contentField(field.key, '', type))
+  const orderedKeys = [
+    ...contentFieldDefinitions[type].map((field) => field.key).filter((key) => keys.includes(key)),
+    ...keys.filter((key) => !contentFieldDefinitions[type].some((field) => field.key === key)),
+  ]
+  return orderedKeys.map((key) => contentField(key, values[key], type))
+}
+
+const isCollectionContent = computed(() => contentCollections.has(activeContent.value))
+const contentObjectFields = computed(() => fieldsForContent(contentDraft.value || {}, activeContent.value))
+const contentCollectionFields = computed(() => {
+  const records = Array.isArray(contentDraft.value) ? contentDraft.value : []
+  const values = Object.assign({}, ...records)
+  return fieldsForContent(values, activeContent.value)
+})
+
 const totalInquiries = computed(() => submissions.value.contact.length + submissions.value.meetings.length)
 
 async function apiRequest(path, options = {}) {
   const response = await fetch(path, {
     ...options,
+    credentials: 'same-origin',
     headers: {
       ...(options.body ? { 'Content-Type': 'application/json' } : {}),
-      Authorization: `Bearer ${token.value}`,
       ...options.headers,
     },
   })
@@ -185,24 +290,147 @@ async function removeMenu(item) {
 
 async function loadContent(type = activeContent.value) {
   errorMessage.value = ''
+  contentDraft.value = null
   try {
     const data = await apiRequest(`/api/admin/content/${type}`)
-    contentText.value = JSON.stringify(data, null, 2)
+    if (contentCollections.has(type)) {
+      contentDraft.value = Array.isArray(data) ? data.map((item) => ({ ...item })) : []
+    } else if (data && typeof data === 'object' && !Array.isArray(data)) {
+      contentDraft.value = { ...data }
+    } else {
+      contentDraft.value = Object.fromEntries(contentFieldDefinitions[type].map((field) => [field.key, '']))
+    }
   } catch (error) {
     errorMessage.value = error.message
   }
+}
+
+function addContentItem() {
+  const item = { id: crypto.randomUUID() }
+  for (const field of contentCollectionFields.value) {
+    item[field.key] = field.type === 'list' ? [] : field.type === 'boolean' ? false : field.type === 'number' || field.type === 'json' ? null : ''
+  }
+  contentDraft.value.push(item)
+}
+
+function removeContentItem(index) {
+  contentDraft.value.splice(index, 1)
+}
+
+function updateContentField(record, field, value) {
+  if (field.type === 'list') {
+    record[field.key] = value.split(/[\n,]/).map((entry) => entry.trim()).filter(Boolean)
+  } else if (field.type === 'number') {
+    record[field.key] = value === '' ? '' : Number(value)
+  } else {
+    record[field.key] = value
+  }
+}
+
+function contentFieldValue(record, field) {
+  const value = record?.[field.key]
+  if (value === null || value === undefined) return ''
+  if (field.type === 'list') return Array.isArray(value) ? value.join(', ') : String(value)
+  if (field.type === 'json') return typeof value === 'string' ? value : JSON.stringify(value, null, 2)
+  return value
+}
+
+function serializeContentRecord(record, fields) {
+  const result = { ...record }
+  for (const field of fields) {
+    const value = result[field.key]
+    if (field.type === 'json' && typeof value === 'string') {
+      result[field.key] = value.trim() ? JSON.parse(value) : null
+    } else if (field.type === 'number' && value === '') {
+      result[field.key] = null
+    }
+  }
+  return result
 }
 
 async function signIn() {
   busy.value = true
   errorMessage.value = ''
   try {
-    await apiRequest('/api/admin/session')
-    sessionStorage.setItem(tokenKey, token.value)
+    const session = await apiRequest('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ identifier: identifier.value, password: password.value }),
+    })
     authenticated.value = true
-    await Promise.all([loadDashboardData(), loadContent()])
+    mustChangePassword.value = session.mustChangePassword
+    password.value = ''
+    if (!mustChangePassword.value) await Promise.all([loadDashboardData(), loadContent()])
   } catch (error) {
     authenticated.value = false
+    errorMessage.value = error.message
+  } finally {
+    busy.value = false
+  }
+}
+
+async function signInWithGoogle(credentialResponse) {
+  if (!credentialResponse?.credential) {
+    errorMessage.value = 'Google sign-in did not return a valid credential.'
+    return
+  }
+  busy.value = true
+  errorMessage.value = ''
+  try {
+    const session = await apiRequest('/api/auth/google', {
+      method: 'POST',
+      body: JSON.stringify({ credential: credentialResponse.credential }),
+    })
+    authenticated.value = true
+    mustChangePassword.value = session.mustChangePassword
+    if (!mustChangePassword.value) await Promise.all([loadDashboardData(), loadContent()])
+  } catch (error) {
+    errorMessage.value = error.message
+  } finally {
+    busy.value = false
+  }
+}
+
+function initializeGoogleSignIn() {
+  if (!googleClientId || !googleButton.value) return
+  const renderButton = () => {
+    if (!window.google?.accounts?.id || !googleButton.value) return
+    window.google.accounts.id.initialize({ client_id: googleClientId, callback: signInWithGoogle })
+    window.google.accounts.id.renderButton(googleButton.value, {
+      theme: 'outline',
+      size: 'large',
+      text: 'continue_with',
+      shape: 'rectangular',
+      width: Math.min(320, Math.floor(googleButton.value.clientWidth || 320)),
+    })
+  }
+  if (window.google?.accounts?.id) {
+    renderButton()
+    return
+  }
+  const script = document.createElement('script')
+  script.src = 'https://accounts.google.com/gsi/client'
+  script.async = true
+  script.defer = true
+  script.onload = renderButton
+  script.onerror = () => { errorMessage.value = 'Google sign-in could not be loaded.' }
+  document.head.appendChild(script)
+}
+
+async function changePassword() {
+  busy.value = true
+  errorMessage.value = ''
+  notice.value = ''
+  try {
+    await apiRequest('/api/auth/password', {
+      method: 'POST',
+      body: JSON.stringify({ oldPassword: oldPassword.value, newPassword: newPassword.value }),
+    })
+    mustChangePassword.value = false
+    oldPassword.value = ''
+    newPassword.value = ''
+    notice.value = 'Password changed. Your dashboard is ready.'
+    await Promise.all([loadDashboardData(), loadContent()])
+  } catch (error) {
     errorMessage.value = error.message
   } finally {
     busy.value = false
@@ -214,26 +442,32 @@ async function saveContent() {
   errorMessage.value = ''
   notice.value = ''
   try {
-    const data = JSON.parse(contentText.value)
+    const data = isCollectionContent.value
+      ? contentDraft.value.map((item) => serializeContentRecord(item, contentCollectionFields.value))
+      : serializeContentRecord(contentDraft.value, contentObjectFields.value)
     const result = await apiRequest(`/api/admin/content/${activeContent.value}`, {
       method: 'POST',
       body: JSON.stringify(data),
     })
-    contentText.value = JSON.stringify(result.data, null, 2)
+    contentDraft.value = isCollectionContent.value ? result.data.map((item) => ({ ...item })) : { ...result.data }
     notice.value = `${contentTabs.find((item) => item.id === activeContent.value)?.label} saved.`
   } catch (error) {
-    errorMessage.value = error instanceof SyntaxError ? 'The editor contains invalid JSON.' : error.message
+    errorMessage.value = error instanceof SyntaxError ? 'Check the JSON field format and try again.' : error.message
   } finally {
     busy.value = false
   }
 }
 
-function signOut() {
-  sessionStorage.removeItem(tokenKey)
-  token.value = ''
+async function signOut() {
+  try { await apiRequest('/api/auth/logout', { method: 'POST' }) } catch {}
   authenticated.value = false
+  mustChangePassword.value = false
   activeTab.value = 'overview'
+  password.value = ''
+  oldPassword.value = ''
+  newPassword.value = ''
   errorMessage.value = ''
+  notice.value = ''
 }
 
 function formatDate(value) {
@@ -242,14 +476,13 @@ function formatDate(value) {
 }
 
 onMounted(async () => {
-  if (!token.value) return
   try {
-    await apiRequest('/api/admin/session')
+    const session = await apiRequest('/api/auth/session')
     authenticated.value = true
-    await Promise.all([loadDashboardData(), loadContent()])
-  } catch {
-    signOut()
-  }
+    mustChangePassword.value = session.mustChangePassword
+    if (!mustChangePassword.value) await Promise.all([loadDashboardData(), loadContent()])
+  } catch {}
+  if (!authenticated.value) initializeGoogleSignIn()
 })
 </script>
 
@@ -276,21 +509,31 @@ onMounted(async () => {
         <div class="admin-login__meta"><span>01 / OWNER WORKSPACE</span><span>CONTENT Â· ACCESS Â· INQUIRIES</span></div>
       </aside>
       <div class="admin-login__card">
-        <div class="admin-login__card-top"><span class="admin-login__lock">JM</span><span class="admin-role"><i></i> TOKEN PROTECTED</span></div>
+        <div class="admin-login__card-top"><span class="admin-login__lock">JM</span><span class="admin-role"><i></i> SESSION PROTECTED</span></div>
         <p class="admin-kicker">JAGRITI MANDAL / PRIVATE AREA</p>
         <h1>Owner sign in<span>.</span></h1>
-        <p class="admin-muted">Use the owner API token from your backend environment.</p>
+        <p class="admin-muted">Sign in with your administrator account.</p>
         <form @submit.prevent="signIn">
-          <label for="owner-token">Owner API token</label>
+          <label for="admin-identifier">Username or email</label>
           <div class="admin-token-field">
-            <input id="owner-token" v-model="token" :type="tokenVisible ? 'text' : 'password'" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="owner-token-hint" required />
-            <button type="button" :aria-pressed="tokenVisible" @click="tokenVisible = !tokenVisible">{{ tokenVisible ? 'Hide' : 'Show' }}</button>
+            <input id="admin-identifier" v-model="identifier" type="text" autocomplete="username" autocapitalize="off" spellcheck="false" required />
           </div>
-          <p id="owner-token-hint" class="admin-token-hint">Your token stays in this browser tab and is cleared when you sign out.</p>
+          <label for="admin-password">Password</label>
+          <div class="admin-password-field">
+            <input id="admin-password" v-model="password" :type="showLoginPassword ? 'text' : 'password'" autocomplete="current-password" required />
+            <button type="button" class="admin-password-toggle" :aria-label="showLoginPassword ? 'Hide password' : 'Show password'" :aria-pressed="showLoginPassword" @click="showLoginPassword = !showLoginPassword">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path v-if="showLoginPassword" d="m4 4 16 16"/></svg>
+            </button>
+          </div>
           <button class="admin-button admin-button--primary" type="submit" :disabled="busy">
-            {{ busy ? 'Checking access…' : 'Open dashboard' }}
+            {{ busy ? 'Signing in…' : 'Sign in' }}
           </button>
         </form>
+        <template v-if="googleClientId">
+          <div class="admin-login__divider"><span>OR</span></div>
+          <div ref="googleButton" class="admin-login__google-button"></div>
+        </template>
+        <p v-else class="admin-token-hint">Google sign-in needs a Client ID in the frontend and backend environment.</p>
         <p v-if="errorMessage" class="admin-message admin-message--error" role="alert">{{ errorMessage }}</p>
         <a class="admin-login__footer-link" href="/">Return to public portfolio <span>↗</span></a>
       </div>
@@ -300,7 +543,34 @@ onMounted(async () => {
       </footer>
     </section>
 
-    <template v-else>
+    <section v-else-if="mustChangePassword" class="admin-login">
+      <div class="admin-login__card">
+        <p class="admin-kicker">ACCOUNT SECURITY</p>
+        <h1>Change your password<span>.</span></h1>
+        <p class="admin-muted">Set a new password of at least 8 characters before opening the dashboard.</p>
+        <form @submit.prevent="changePassword">
+          <label for="current-password">Current password</label>
+          <div class="admin-password-field">
+            <input id="current-password" v-model="oldPassword" :type="showCurrentPassword ? 'text' : 'password'" autocomplete="current-password" required />
+            <button type="button" class="admin-password-toggle" :aria-label="showCurrentPassword ? 'Hide current password' : 'Show current password'" :aria-pressed="showCurrentPassword" @click="showCurrentPassword = !showCurrentPassword">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path v-if="showCurrentPassword" d="m4 4 16 16"/></svg>
+            </button>
+          </div>
+          <label for="new-password">New password</label>
+          <div class="admin-password-field">
+            <input id="new-password" v-model="newPassword" :type="showNewPassword ? 'text' : 'password'" autocomplete="new-password" minlength="8" required />
+            <button type="button" class="admin-password-toggle" :aria-label="showNewPassword ? 'Hide new password' : 'Show new password'" :aria-pressed="showNewPassword" @click="showNewPassword = !showNewPassword">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path v-if="showNewPassword" d="m4 4 16 16"/></svg>
+            </button>
+          </div>
+          <button class="admin-button admin-button--primary" type="submit" :disabled="busy">{{ busy ? 'Saving…' : 'Change password' }}</button>
+        </form>
+        <p v-if="errorMessage" class="admin-message admin-message--error" role="alert">{{ errorMessage }}</p>
+        <button class="admin-quiet-button" type="button" @click="signOut">Sign out</button>
+      </div>
+    </section>
+
+    <template v-else-if="authenticated">
       <header class="admin-header">
         <a class="admin-brand" href="/"><span>JM</span> PORTFOLIO CONTROL</a>
         <div class="admin-header__right"><span class="admin-role"><i></i> OWNER ACCESS</span><ThemeToggle /><button class="admin-quiet-button" @click="signOut">Sign out</button></div>
@@ -346,9 +616,36 @@ onMounted(async () => {
             <div class="admin-content-tabs" role="tablist" aria-label="Portfolio content sections">
               <button v-for="item in contentTabs" :key="item.id" :class="{ 'is-active': activeContent === item.id }" @click="activeContent = item.id; notice = ''; loadContent(item.id)">{{ item.label }}</button>
             </div>
-            <div class="admin-editor-heading"><div><h2>{{ contentTabs.find((item) => item.id === activeContent)?.label }}</h2><p>Replace this section's data using valid JSON.</p></div><button class="admin-button admin-button--primary" :disabled="busy" @click="saveContent">Save changes</button></div>
-            <label class="sr-only" for="content-json">Content JSON editor</label>
-            <textarea id="content-json" v-model="contentText" spellcheck="false" rows="20"></textarea>
+            <div class="admin-editor-heading">
+              <div><h2>{{ contentTabs.find((item) => item.id === activeContent)?.label }}</h2><p>Edit the fields below, then save your changes.</p></div>
+              <div class="admin-content-actions">
+                <button v-if="isCollectionContent" class="admin-button" type="button" :disabled="contentDraft === null" @click="addContentItem">Add item</button>
+                <button class="admin-button admin-button--primary" :disabled="busy || contentDraft === null" @click="saveContent">{{ busy ? 'Saving…' : 'Save changes' }}</button>
+              </div>
+            </div>
+            <p v-if="contentDraft === null" class="admin-empty">Loading content…</p>
+            <template v-else-if="isCollectionContent">
+              <p v-if="!contentDraft?.length" class="admin-empty">No {{ activeContent }} yet. Add an item to get started.</p>
+              <article v-for="(item, index) in contentDraft" :key="item.id || index" class="admin-content-record">
+                <div class="admin-content-record__heading"><h3>{{ item.title || item.role || item.fullName || `${contentTabs.find((tab) => tab.id === activeContent)?.label} ${index + 1}` }}</h3><button class="admin-row-actions__delete" type="button" @click="removeContentItem(index)">Remove</button></div>
+                <div class="admin-content-fields">
+                  <label v-for="field in contentCollectionFields" :key="field.key" :class="{ 'admin-content-field--wide': field.type === 'textarea' || field.type === 'json' || field.type === 'list' }">
+                    {{ field.label }}
+                    <textarea v-if="field.type === 'textarea' || field.type === 'json' || field.type === 'list'" :value="contentFieldValue(item, field)" :rows="field.type === 'json' ? 5 : 3" :placeholder="field.type === 'list' ? 'Separate values with commas' : field.type === 'json' ? 'Enter valid JSON' : ''" @input="updateContentField(item, field, $event.target.value)"></textarea>
+                    <input v-else-if="field.type === 'boolean'" type="checkbox" :checked="item[field.key]" @change="item[field.key] = $event.target.checked" />
+                    <input v-else :type="field.type" :value="contentFieldValue(item, field)" @input="updateContentField(item, field, $event.target.value)" />
+                  </label>
+                </div>
+              </article>
+            </template>
+            <div v-else-if="contentDraft !== null" class="admin-content-fields admin-content-fields--object">
+              <label v-for="field in contentObjectFields" :key="field.key" :class="{ 'admin-content-field--wide': field.type === 'textarea' || field.type === 'json' || field.type === 'list' }">
+                {{ field.label }}
+                <textarea v-if="field.type === 'textarea' || field.type === 'json' || field.type === 'list'" :value="contentFieldValue(contentDraft, field)" :rows="field.type === 'json' ? 5 : 3" :placeholder="field.type === 'list' ? 'Separate values with commas' : field.type === 'json' ? 'Enter valid JSON' : ''" @input="updateContentField(contentDraft, field, $event.target.value)"></textarea>
+                <input v-else-if="field.type === 'boolean'" type="checkbox" :checked="contentDraft[field.key]" @change="contentDraft[field.key] = $event.target.checked" />
+                <input v-else :type="field.type" :value="contentFieldValue(contentDraft, field)" @input="updateContentField(contentDraft, field, $event.target.value)" />
+              </label>
+            </div>
           </section>
 
           <section v-else-if="activeTab === 'menus'" class="admin-panel">
@@ -443,9 +740,15 @@ onMounted(async () => {
 .admin-login__card .admin-kicker { margin-bottom: 0; }
 .admin-login__card h1 { margin: 10px 0 8px; font-size: clamp(34px, 4vw, 48px); }
 .admin-login__card form { margin-top: 28px; }
-.admin-token-field { position: relative; }
-.admin-token-field input { padding-right: 58px; }
-.admin-token-field button { position: absolute; top: 50%; right: 10px; padding: 5px; border: 0; color: #ff72b6; background: transparent; font-size: 9px; cursor: pointer; transform: translateY(-50%); }
+.admin-login__divider { display: flex; align-items: center; gap: 12px; margin: 18px 0 14px; color: #777d8c; font: 9px 'DM Mono', monospace; }
+.admin-login__divider::before, .admin-login__divider::after { flex: 1; height: 1px; background: rgba(225,229,255,.14); content: ''; }
+.admin-login__google-button { display: flex; justify-content: center; min-height: 40px; }
+.admin-password-field { position: relative; width: 100%; }
+.admin-password-field input { padding-right: 44px; }
+.admin-password-toggle { position: absolute; top: 50%; right: 9px; display: grid; width: 28px; height: 28px; place-items: center; padding: 5px; border: 0; color: #a4a8b6; background: transparent; cursor: pointer; transform: translateY(-50%); }
+.admin-password-toggle:hover, .admin-password-toggle:focus-visible { color: #ff72b6; }
+.admin-password-toggle:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
+.admin-password-toggle svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.7; }
 .admin-token-hint { margin: -4px 0 2px; color: #777d8c; font-size: 9px; line-height: 1.6; }
 .admin-login__card .admin-button { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 46px; margin-top: 8px; padding-inline: 15px; }
 .admin-login__footer-link { display: flex; justify-content: space-between; margin-top: 28px; color: #a4a8b6; font-size: 10px; }
@@ -494,6 +797,18 @@ h1 span { color: #ff72b6; }
 .admin-content-tabs { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 18px; border-bottom: 1px solid rgba(225,229,255,.1); }
 .admin-content-tabs button { padding: 8px 11px; border: 1px solid transparent; color: #a4a8b6; background: transparent; font-size: 10px; cursor: pointer; }
 .admin-content-tabs button.is-active { border-color: rgba(255,114,182,.35); color: #ff72b6; background: rgba(255,114,182,.05); }
+.admin-content-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.admin-content-record { padding: 18px; margin-top: 14px; border: 1px solid rgba(225,229,255,.12); background: rgba(0,0,0,.1); }
+.admin-content-record__heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.admin-content-record__heading h3 { margin: 0; font-size: 13px; font-weight: 600; }
+.admin-row-actions__delete { padding: 5px 8px; border: 0; color: #ffaaaa; background: transparent; font-size: 10px; cursor: pointer; }
+.admin-content-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.admin-content-fields > label { display: grid; align-content: start; gap: 7px; color: #a4a8b6; font-size: 10px; }
+.admin-content-fields .admin-content-field--wide { grid-column: 1 / -1; }
+.admin-content-fields input:not([type="checkbox"]), .admin-content-fields textarea { width: 100%; min-width: 0; border: 1px solid rgba(225,229,255,.16); border-radius: 0; padding: 10px; color: #eff1f7; background: #0b0c13; font: 11px 'DM Mono', monospace; }
+.admin-content-fields textarea { min-height: 86px; resize: vertical; line-height: 1.6; }
+.admin-content-fields input[type="checkbox"] { accent-color: #ff72b6; }
+.admin-content-fields--object { padding-top: 8px; }
 .admin-editor-heading, .admin-panel__heading { display: flex; align-items: center; justify-content: space-between; gap: 15px; margin: 20px 0 14px; }
 .admin-editor-heading h2, .admin-panel__heading h2 { margin: 0; font-size: 15px; font-weight: 500; }
 .admin-editor-heading p { margin: 5px 0 0; font-size: 10px; }
@@ -533,7 +848,7 @@ textarea { min-height: 360px; resize: vertical; line-height: 1.7; }
 .admin-row-actions button:disabled { opacity: .4; cursor: not-allowed; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; clip-path: inset(50%); border: 0; }
 @media (max-width: 900px) { .admin-layout { grid-template-columns: 175px minmax(0, 1fr); } .admin-stat-grid { grid-template-columns: repeat(2, 1fr); } .admin-inquiry-columns { grid-template-columns: 1fr; } }
-@media (max-width: 760px) { .admin-login { grid-template-columns: 1fr; width: min(520px, calc(100% - 32px)); min-height: 0; padding-top: 80px; padding-bottom: 24px; } .admin-login__header-label { display: none; } .admin-back { top: 48px; } .admin-login__intro { min-height: 330px; padding: 24px; } .admin-login__monogram { margin-bottom: 23px; } .admin-login__intro h2 { font-size: clamp(34px, 9vw, 48px); } .admin-login__copy { max-width: 270px; } .admin-login__visual { right: 15px; bottom: 36px; width: 130px; height: 130px; opacity: .78; } .admin-login__core { width: 43px; height: 43px; } .admin-login__meta { max-width: 100%; font-size: 7px; } .admin-login__meta span:last-child { text-align: right; } .admin-login__card { min-height: 440px; padding: 28px 24px; border-top: 0; border-left: 1px solid rgba(225,229,255,.12); } .admin-login__card-top { margin-bottom: 35px; } .admin-login__footer { grid-column: 1; flex-direction: column; padding-inline: 8px; } }
+@media (max-width: 760px) { .admin-login { grid-template-columns: 1fr; width: min(520px, calc(100% - 32px)); min-height: 0; padding-top: 80px; padding-bottom: 24px; } .admin-login__header-label { display: none; } .admin-back { top: 48px; } .admin-login__intro { min-height: 330px; padding: 24px; } .admin-login__monogram { margin-bottom: 23px; } .admin-login__intro h2 { font-size: clamp(34px, 9vw, 48px); } .admin-login__copy { max-width: 270px; } .admin-login__visual { right: 15px; bottom: 36px; width: 130px; height: 130px; opacity: .78; } .admin-login__core { width: 43px; height: 43px; } .admin-login__meta { max-width: 100%; font-size: 7px; } .admin-login__meta span:last-child { text-align: right; } .admin-login__card { min-height: 440px; padding: 28px 24px; border-top: 0; border-left: 1px solid rgba(225,229,255,.12); } .admin-login__card-top { margin-bottom: 35px; } .admin-login__footer { grid-column: 1; flex-direction: column; padding-inline: 8px; } .admin-content-fields { grid-template-columns: 1fr; } .admin-content-fields .admin-content-field--wide { grid-column: auto; } }
 @media (max-width: 620px) { .admin-header { padding: 0 16px; } .admin-role { display: none; } .admin-layout { display: block; } .admin-sidebar { flex-direction: row; gap: 3px; padding: 8px 12px; overflow-x: auto; border-right: 0; border-bottom: 1px solid rgba(225,229,255,.1); } .admin-sidebar .admin-kicker, .admin-sidebar__public { display: none; } .admin-sidebar button { flex: 0 0 auto; padding: 0 10px; font-size: 10px; } .admin-main { padding: 26px 16px; } .admin-title-row { align-items: end; } .admin-stat-grid { gap: 8px; } .admin-stat-card { min-height: 132px; padding: 13px; } .admin-stat-card span { font-size: 7px; } .admin-stat-card strong { font-size: 28px; } .admin-stat-card small { font-size: 9px; } .admin-panel { padding: 15px; } .admin-editor-heading { align-items: end; } .admin-crud-form, .admin-role-form { grid-template-columns: 1fr; } .admin-role-form fieldset { grid-template-columns: 1fr; } }
 
 :global(html[data-theme='nebula']) .admin-page { color: var(--ink); background: var(--background); }
@@ -547,22 +862,4 @@ textarea { min-height: 360px; resize: vertical; line-height: 1.7; }
 :global(html[data-theme='nebula']) .admin-crud-form select, :global(html[data-theme='nebula']) .admin-crud-form textarea { border-color: var(--line); color: var(--ink); background: #0a0e20; }
 :global(html[data-theme='nebula']) .admin-sidebar { border-color: var(--line); background: rgba(17,22,42,.65); }
 :global(html[data-theme='nebula']) .admin-button--primary { border-color: var(--mint); color: #0a0b18; background: var(--mint); }
-:global(html[data-theme='light']) .admin-page { color: var(--ink); background: var(--background); }
-:global(html[data-theme='light']) .admin-login__intro, :global(html[data-theme='light']) .admin-login__card,
-:global(html[data-theme='light']) .admin-header, :global(html[data-theme='light']) .admin-stat-card,
-:global(html[data-theme='light']) .admin-panel { border-color: var(--line); color: var(--ink); background: linear-gradient(145deg, #fff, #f7eff9); }
-:global(html[data-theme='light']) .admin-page h1, :global(html[data-theme='light']) .admin-page h2,
-:global(html[data-theme='light']) .admin-page h3, :global(html[data-theme='light']) .admin-page strong,
-:global(html[data-theme='light']) .admin-page label, :global(html[data-theme='light']) .admin-page td { color: var(--ink); }
-:global(html[data-theme='light']) .admin-page p, :global(html[data-theme='light']) .admin-stat-card span,
-:global(html[data-theme='light']) .admin-stat-card small, :global(html[data-theme='light']) .admin-table th,
-:global(html[data-theme='light']) .admin-table td small { color: var(--muted); }
-:global(html[data-theme='light']) .admin-crud-form { border-color: var(--line); background: rgba(112,75,162,.035); }
-:global(html[data-theme='light']) .admin-crud-form input:not([type="checkbox"]),
-:global(html[data-theme='light']) .admin-crud-form select, :global(html[data-theme='light']) .admin-crud-form textarea { border-color: var(--line); color: var(--ink); background: #fff; }
-:global(html[data-theme='light']) .admin-sidebar { border-color: var(--line); background: #f5eef8; }
-:global(html[data-theme='light']) .admin-sidebar button { color: var(--muted); }
-:global(html[data-theme='light']) .admin-sidebar button.is-active { color: var(--mint); background: rgba(155,62,131,.09); }
-:global(html[data-theme='light']) .admin-table th, :global(html[data-theme='light']) .admin-table td { border-color: var(--line); }
-:global(html[data-theme='light']) .admin-button--primary { border-color: var(--mint); color: #fff; background: var(--mint); }
 </style>

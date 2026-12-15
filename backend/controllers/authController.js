@@ -1,10 +1,12 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
+import { OAuth2Client } from 'google-auth-library'
 import {
   changeUserPassword,
   countUsers,
   createSession,
   createSuperAdmin,
   findUserForLogin,
+  linkGoogleIdentity,
   recordLoginFailure,
   recordLoginSuccess,
   revokeSession,
@@ -16,6 +18,7 @@ import { HttpError } from '../services/httpError.js'
 
 const SESSION_SECONDS = 8 * 60 * 60
 const GENERIC_LOGIN_ERROR = 'Sign-in failed. Check your credentials and try again.'
+const googleClient = new OAuth2Client()
 
 function setSessionCookie(response, token) {
   const secure = process.env.NODE_ENV === 'production' ? '; Secure' : ''
@@ -37,7 +40,7 @@ function readCredentials(body = {}) {
   if (email && (email.length > 320 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
     throw new HttpError(400, 'Enter a valid email address.')
   }
-  if (password.length < 12) throw new HttpError(400, 'Password must be at least 12 characters.')
+  if (password.length < 8) throw new HttpError(400, 'Password must be at least 8 characters.')
   return { username, email, password }
 }
 
@@ -97,6 +100,36 @@ export async function login(request, response) {
   })
 }
 
+export async function loginWithGoogle(request, response) {
+  const clientId = process.env.GOOGLE_CLIENT_ID
+  const credential = typeof request.body?.credential === 'string' ? request.body.credential : ''
+  if (!clientId) throw new HttpError(503, 'Google sign-in is not configured.')
+  if (!credential || credential.length > 8192) throw new HttpError(400, 'Google sign-in credential is missing or invalid.')
+
+  let payload
+  try {
+    const ticket = await googleClient.verifyIdToken({ idToken: credential, audience: clientId })
+    payload = ticket.getPayload()
+  } catch {
+    throw new HttpError(401, GENERIC_LOGIN_ERROR)
+  }
+  if (!payload?.sub || !payload.email || payload.email_verified !== true) {
+    throw new HttpError(401, GENERIC_LOGIN_ERROR)
+  }
+
+  const user = await linkGoogleIdentity({ subject: payload.sub, email: payload.email.toLowerCase() })
+  if (!user) throw new HttpError(401, GENERIC_LOGIN_ERROR)
+  await recordLoginSuccess(user.id)
+  const session = await createSession(user.id)
+  setSessionCookie(response, session.token)
+  response.json({
+    authenticated: true,
+    mustChangePassword: user.mustChangePassword,
+    expiresAt: session.expiresAt,
+    user: { username: user.username, email: user.email, role: 'owner' },
+  })
+}
+
 export function getSession(request, response) {
   if (!request.authUser) return response.status(401).json({ authenticated: false })
   response.json({
@@ -109,8 +142,8 @@ export function getSession(request, response) {
 export async function changePassword(request, response) {
   const oldPassword = typeof request.body?.oldPassword === 'string' ? request.body.oldPassword : ''
   const newPassword = typeof request.body?.newPassword === 'string' ? request.body.newPassword : ''
-  if (!oldPassword || newPassword.length < 12 || newPassword.length > 256) {
-    throw new HttpError(400, 'Enter your current password and a new password of at least 12 characters.')
+  if (!oldPassword || newPassword.length < 8 || newPassword.length > 256) {
+    throw new HttpError(400, 'Enter your current password and a new password of at least 8 characters.')
   }
   if (oldPassword === newPassword) throw new HttpError(400, 'Choose a different new password.')
   if (!await changeUserPassword(request.authUser.id, oldPassword, newPassword)) {

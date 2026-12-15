@@ -3,39 +3,30 @@ import { computed, ref } from 'vue'
 
 const props = defineProps({
   skills: { type: Array, required: true },
+  monogram: { type: String, default: '' },
+  hint: { type: String, default: '' },
+  caption: { type: String, default: '' },
 })
 
 const selectedIndex = ref(0)
 const universeTilt = ref({ '--universe-rotate-x': '0deg', '--universe-rotate-y': '0deg' })
-const nodePositions = [
-  { left: '12%', top: '23%' },
-  { left: '48%', top: '15%' },
-  { left: '84%', top: '26%' },
-  { left: '85%', top: '65%' },
-  { left: '54%', top: '80%' },
-  { left: '17%', top: '70%' },
-  { left: '12%', top: '44%' },
-]
-
 const activeSkill = computed(() => props.skills[selectedIndex.value] || props.skills[0])
+
+function nodePosition(index) {
+  const angle = (index / Math.max(props.skills.length, 1)) * Math.PI * 2 - Math.PI / 2
+  return {
+    left: `${50 + Math.cos(angle) * 38}%`,
+    top: `${50 + Math.sin(angle) * 36}%`,
+  }
+}
 
 function toolsFor(skill) {
   if (Array.isArray(skill.items)) return skill.items
-  return String(skill.items || '').split(' · ').map((item) => item.trim()).filter(Boolean)
+  return String(skill.items || '').split(',').map((item) => item.trim()).filter(Boolean)
 }
 
 function descriptionFor(skill) {
-  if (skill.description) return skill.description
-  const descriptions = {
-    'Backend Development': 'Server-side applications, APIs, and authentication.',
-    'Frontend Development': 'Web interface development with modern frontend technologies.',
-    'Database Management': 'Relational and document database technologies.',
-    Programming: 'Programming languages used across application development.',
-    'AI & Machine Learning': 'Machine learning, deep learning, language models, and computer vision.',
-    'Cloud & DevOps': 'Cloud infrastructure, delivery automation, and developer tooling.',
-    'Tools & Design': 'Tools used for development, API work, interface design, and data grids.',
-  }
-  return descriptions[skill.title] || 'Tools and topics in my current development practice.'
+  return skill.description || ''
 }
 
 function tiltUniverse(event) {
@@ -65,7 +56,7 @@ function resetUniverseTilt() {
       <div class="technology-universe__orbit technology-universe__orbit--wide" aria-hidden="true"></div>
       <div class="technology-universe__orbit technology-universe__orbit--tilted" aria-hidden="true"></div>
       <div class="technology-universe__core" aria-hidden="true">
-        <span>JM</span><small>TECH<br />UNIVERSE</small>
+        <span>{{ monogram }}</span><small>TECH<br />UNIVERSE</small>
       </div>
 
       <button
@@ -73,7 +64,7 @@ function resetUniverseTilt() {
         :key="skill.title"
         class="technology-universe__node"
         :class="[`technology-universe__node--${index + 1}`, { 'is-active': selectedIndex === index }]"
-        :style="nodePositions[index]"
+        :style="nodePosition(index)"
         :aria-pressed="selectedIndex === index"
         :aria-label="`${skill.title}: ${toolsFor(skill).join(', ')}`"
         @click="selectedIndex = index"
@@ -82,7 +73,7 @@ function resetUniverseTilt() {
         <span class="technology-universe__label">{{ skill.title }}</span>
       </button>
 
-      <p class="technology-universe__hint">SELECT A NODE TO EXPLORE</p>
+      <p v-if="hint" class="technology-universe__hint">{{ hint }}</p>
     </div>
 
     <aside v-if="activeSkill" class="technology-universe__detail" aria-live="polite">
@@ -92,7 +83,7 @@ function resetUniverseTilt() {
       <div class="technology-universe__tools">
         <span v-for="tool in toolsFor(activeSkill)" :key="tool">{{ tool }}</span>
       </div>
-      <p class="technology-universe__caption">A snapshot of tools and areas reflected in my current work and learning.</p>
+      <p v-if="caption" class="technology-universe__caption">{{ caption }}</p>
     </aside>
   </div>
 </template>

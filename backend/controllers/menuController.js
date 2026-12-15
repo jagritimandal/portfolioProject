@@ -3,11 +3,16 @@ import {
   editMenuItem,
   getMenuItem,
   listMenuItems,
+  listPublicPrimaryMenuItems,
   removeMenuItem,
 } from '../services/menuService.js'
 
 export async function getMenus(_request, response) {
   response.json(await listMenuItems())
+}
+
+export async function getPublicPrimaryMenus(_request, response) {
+  response.json(await listPublicPrimaryMenuItems())
 }
 
 export async function getMenuById(request, response) {
