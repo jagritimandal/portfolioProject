@@ -3,8 +3,10 @@ import { OAuth2Client } from 'google-auth-library'
 import {
   changeUserPassword,
   countUsers,
+  countOwnerAccounts,
   createSession,
   createSuperAdmin,
+  createVisitorAccount,
   findUserForLogin,
   linkGoogleIdentity,
   recordLoginFailure,
@@ -70,6 +72,29 @@ export async function setupSuperAdmin(request, response) {
   })
 }
 
+export async function registerVisitor(request, response) {
+  if (!await countOwnerAccounts()) {
+    throw new HttpError(503, 'Visitor registration is unavailable until the owner account has been set up.')
+  }
+  const email = typeof request.body?.email === 'string' ? request.body.email.trim().toLowerCase() : ''
+  const password = typeof request.body?.password === 'string' ? request.body.password : ''
+  if (email.length > 320 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw new HttpError(400, 'Enter a valid email address.')
+  }
+  if (!email.endsWith('@gmail.com')) throw new HttpError(400, 'Use a Gmail address to create a visitor account.')
+  if (password.length < 12 || password.length > 256) {
+    throw new HttpError(400, 'Password must be at least 12 characters.')
+  }
+
+  try {
+    const user = await createVisitorAccount({ email, password })
+    response.status(201).json({ registered: true, user: { email: user.email, role: user.role } })
+  } catch (error) {
+    if (error.code === 'ER_DUP_ENTRY') throw new HttpError(409, 'An account with this email already exists. Sign in instead.')
+    throw error
+  }
+}
+
 export async function login(request, response) {
   const identifier = typeof request.body?.identifier === 'string' ? request.body.identifier.trim() : ''
   const password = typeof request.body?.password === 'string' ? request.body.password : ''
@@ -96,7 +121,7 @@ export async function login(request, response) {
     authenticated: true,
     mustChangePassword: Boolean(user.must_change_password),
     expiresAt: session.expiresAt,
-    user: { username: user.username, email: user.email, role: 'owner' },
+    user: { username: user.username, email: user.email, role: user.role },
   })
 }
 
@@ -126,7 +151,7 @@ export async function loginWithGoogle(request, response) {
     authenticated: true,
     mustChangePassword: user.mustChangePassword,
     expiresAt: session.expiresAt,
-    user: { username: user.username, email: user.email, role: 'owner' },
+    user: { username: user.username, email: user.email, role: user.role },
   })
 }
 
@@ -135,7 +160,12 @@ export function getSession(request, response) {
   response.json({
     authenticated: true,
     mustChangePassword: request.authUser.mustChangePassword,
-    user: { username: request.authUser.username, email: request.authUser.email, role: request.authUser.role },
+    user: {
+      username: request.authUser.username,
+      email: request.authUser.email,
+      role: request.authUser.role,
+      permissions: request.authUser.permissions,
+    },
   })
 }
 

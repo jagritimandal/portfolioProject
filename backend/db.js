@@ -107,6 +107,7 @@ export async function initializeDatabase() {
       ('portfolio:read', 'Read public portfolio information'),
       ('inquiry:create', 'Submit contact and meeting requests'),
       ('visitors:count', 'Record a deduplicated visitor and read public totals'),
+      ('users:manage', 'Create employee accounts and assign non-owner roles'),
       ('roles:manage', 'Create and manage portfolio roles'),
       ('menus:manage', 'Create and manage navigation menu items'),
       ('content:manage', 'Create and update portfolio content'),

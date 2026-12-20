@@ -33,6 +33,13 @@ export async function countUsers() {
   return Number(rows[0].count)
 }
 
+export async function countOwnerAccounts() {
+  const [rows] = await database.execute(
+    `SELECT COUNT(*) AS count FROM users u JOIN roles r ON r.id = u.role_id WHERE r.name = 'owner'`,
+  )
+  return Number(rows[0].count)
+}
+
 export async function createSuperAdmin({ username, email, password }) {
   const passwordHash = await hashPassword(password)
   const connection = await database.getConnection()
@@ -54,11 +61,24 @@ export async function createSuperAdmin({ username, email, password }) {
   }
 }
 
+export async function createVisitorAccount({ email, password }) {
+  const username = `visitor_${randomUUID().replaceAll('-', '')}`
+  const passwordHash = await hashPassword(password)
+  const [result] = await database.execute(
+    `INSERT INTO users (username, email, password_hash, role_id, must_change_password)
+     SELECT ?, ?, ?, id, FALSE FROM roles WHERE name = 'visitor'`,
+    [username, email, passwordHash],
+  )
+  if (!result.affectedRows) throw new Error('Visitor role is missing.')
+  return { id: result.insertId, username, email, role: 'visitor' }
+}
+
 export async function findUserForLogin(identifier) {
   const [rows] = await database.execute(
-    `SELECT id, username, email, password_hash, is_active, must_change_password,
-            failed_login_attempts, locked_until
-     FROM users WHERE username = ? OR email = ? LIMIT 1`,
+    `SELECT u.id, u.username, u.email, u.password_hash, u.is_active, u.must_change_password,
+            u.failed_login_attempts, u.locked_until, r.name AS role
+     FROM users u JOIN roles r ON r.id = u.role_id
+     WHERE u.username = ? OR u.email = ? LIMIT 1`,
     [identifier, identifier],
   )
   return rows[0] || null
@@ -69,8 +89,10 @@ export async function linkGoogleIdentity({ subject, email }) {
   try {
     await connection.beginTransaction()
     const [rows] = await connection.execute(
-      `SELECT id, username, email, google_subject, is_active, must_change_password
-       FROM users WHERE email = ? LIMIT 1 FOR UPDATE`,
+      `SELECT u.id, u.username, u.email, u.google_subject, u.is_active, u.must_change_password,
+              r.name AS role
+       FROM users u JOIN roles r ON r.id = u.role_id
+       WHERE u.email = ? LIMIT 1 FOR UPDATE`,
       [email],
     )
     const user = rows[0]
@@ -86,6 +108,7 @@ export async function linkGoogleIdentity({ subject, email }) {
       id: user.id,
       username: user.username,
       email: user.email,
+      role: user.role,
       mustChangePassword: Boolean(user.must_change_password),
     }
   } catch (error) {

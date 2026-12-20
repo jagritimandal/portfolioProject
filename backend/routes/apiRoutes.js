@@ -6,9 +6,11 @@ import * as menuController from '../controllers/menuController.js'
 import * as roleController from '../controllers/roleController.js'
 import * as submissionController from '../controllers/submissionController.js'
 import * as visitorController from '../controllers/visitorController.js'
+import * as userController from '../controllers/userController.js'
 import { assignVisitorRole } from '../middleware/assignVisitorRole.js'
 import { requirePermission } from '../middleware/requirePermission.js'
 import { requireUserSession } from '../middleware/requireUserSession.js'
+import { limitSignupAttempts } from '../middleware/signupRateLimit.js'
 
 const router = Router()
 
@@ -16,6 +18,7 @@ router.get('/health', getHealth)
 
 // Super-admin authentication.
 router.post('/auth/setup', authController.setupSuperAdmin)
+router.post('/auth/register', limitSignupAttempts, authController.registerVisitor)
 router.post('/auth/login', authController.login)
 router.post('/auth/google', authController.loginWithGoogle)
 router.get('/auth/session', requireUserSession, authController.getSession)
@@ -56,5 +59,9 @@ router.get('/admin/roles/:id', requirePermission('roles:manage'), roleController
 router.post('/admin/roles', requirePermission('roles:manage'), roleController.createRoleRecord)
 router.post('/admin/roles/:id/update', requirePermission('roles:manage'), roleController.updateRoleRecord)
 router.post('/admin/roles/:id/delete', requirePermission('roles:manage'), roleController.deleteRoleRecord)
+
+router.get('/admin/users/assignable-roles', requirePermission('users:manage'), userController.getAssignableRoles)
+router.get('/admin/users', requirePermission('users:manage'), userController.getUsers)
+router.post('/admin/users', requirePermission('users:manage'), userController.createUser)
 
 export default router

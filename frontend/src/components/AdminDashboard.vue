@@ -6,6 +6,8 @@ const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID
 const googleButton = ref(null)
 const identifier = ref('')
 const password = ref('')
+const signupMode = ref(false)
+const confirmPassword = ref('')
 const oldPassword = ref('')
 const newPassword = ref('')
 const showLoginPassword = ref(false)
@@ -13,6 +15,9 @@ const showCurrentPassword = ref(false)
 const showNewPassword = ref(false)
 const authenticated = ref(false)
 const mustChangePassword = ref(false)
+const accountRole = ref('')
+const accountEmail = ref('')
+const accountPermissions = ref([])
 const busy = ref(false)
 const errorMessage = ref('')
 const notice = ref('')
@@ -24,10 +29,13 @@ const submissions = ref({ contact: [], meetings: [] })
 const roles = ref([])
 const permissions = ref([])
 const menuItems = ref([])
+const users = ref([])
+const assignableRoles = ref([])
 const editingRoleId = ref(null)
 const editingMenuId = ref(null)
 const roleForm = ref({ name: '', description: '', permissionCodes: [] })
 const menuForm = ref({ menuKey: '', label: '', href: '', menuGroup: 'primary', roleId: '', sortOrder: 10, isActive: true })
+const userForm = ref({ username: '', email: '', password: '', roleId: '' })
 
 const contentTabs = [
   { id: 'profile', label: 'Profile' },
@@ -137,6 +145,28 @@ const contentCollectionFields = computed(() => {
 })
 
 const totalInquiries = computed(() => submissions.value.contact.length + submissions.value.meetings.length)
+const dashboardTabs = [
+  { id: 'overview', label: 'Overview', permission: 'submissions:read' },
+  { id: 'content', label: 'Portfolio content', permission: 'content:manage' },
+  { id: 'menus', label: 'Menus', permission: 'menus:manage' },
+  { id: 'roles', label: 'Roles', permission: 'roles:manage' },
+  { id: 'users', label: 'Users', permission: 'users:manage' },
+  { id: 'inquiries', label: 'Inquiries', permission: 'submissions:read' },
+]
+const availableTabs = computed(() => dashboardTabs.filter((tab) => accountPermissions.value.includes(tab.permission)))
+const activeTabLabel = computed(() => dashboardTabs.find((tab) => tab.id === activeTab.value)?.label || 'Access')
+
+function can(permission) {
+  return accountPermissions.value.includes(permission)
+}
+
+function toggleSignup() {
+  signupMode.value = !signupMode.value
+  errorMessage.value = ''
+  notice.value = ''
+  confirmPassword.value = ''
+  password.value = ''
+}
 
 async function apiRequest(path, options = {}) {
   const response = await fetch(path, {
@@ -177,19 +207,101 @@ async function refreshDashboardData() {
 async function loadAccessData() {
   errorMessage.value = ''
   try {
-    const [menuData, roleData, permissionData] = await Promise.all([
-      apiRequest('/api/admin/menus'),
-      apiRequest('/api/admin/roles'),
-      apiRequest('/api/admin/roles/permissions'),
-    ])
-    menuItems.value = menuData
-    roles.value = roleData
-    permissions.value = permissionData
+    const requests = []
+    if (can('menus:manage')) requests.push(apiRequest('/api/admin/menus').then((data) => { menuItems.value = data }))
+    if (can('roles:manage')) {
+      requests.push(apiRequest('/api/admin/roles').then((data) => { roles.value = data }))
+      requests.push(apiRequest('/api/admin/roles/permissions').then((data) => { permissions.value = data }))
+    }
+    await Promise.all(requests)
     if (!menuForm.value.roleId && roles.value.length) {
       menuForm.value.roleId = String(roles.value.find((item) => item.name === 'visitor')?.id || roles.value[0].id)
     }
   } catch (error) {
     errorMessage.value = error.message
+  }
+}
+
+async function loadUserData() {
+  errorMessage.value = ''
+  try {
+    const [userData, roleData] = await Promise.all([
+      apiRequest('/api/admin/users'),
+      apiRequest('/api/admin/users/assignable-roles'),
+    ])
+    users.value = userData
+    assignableRoles.value = roleData
+    if (!userForm.value.roleId && roleData.length) userForm.value.roleId = String(roleData[0].id)
+  } catch (error) {
+    errorMessage.value = error.message
+  }
+}
+
+async function saveUser() {
+  busy.value = true
+  errorMessage.value = ''
+  notice.value = ''
+  try {
+    const created = await apiRequest('/api/admin/users', {
+      method: 'POST',
+      body: JSON.stringify({ ...userForm.value, roleId: Number(userForm.value.roleId) }),
+    })
+    userForm.value = { username: '', email: '', password: '', roleId: String(assignableRoles.value[0]?.id || '') }
+    notice.value = `Account created for ${created.username}. Share the temporary password securely; they must change it at first sign-in.`
+    await loadUserData()
+  } catch (error) {
+    errorMessage.value = error.message
+  } finally {
+    busy.value = false
+  }
+}
+
+async function loadActiveTabData() {
+  if (activeTab.value === 'overview' || activeTab.value === 'inquiries') return loadDashboardData()
+  if (activeTab.value === 'content') return loadContent()
+  if (activeTab.value === 'menus' || activeTab.value === 'roles') return loadAccessData()
+  if (activeTab.value === 'users') return loadUserData()
+}
+
+async function initializeWorkspace() {
+  activeTab.value = availableTabs.value[0]?.id || 'no-access'
+  if (activeTab.value !== 'no-access') await loadActiveTabData()
+}
+
+async function selectTab(tabId) {
+  if (!availableTabs.value.some((tab) => tab.id === tabId)) return
+  activeTab.value = tabId
+  notice.value = ''
+  await loadActiveTabData()
+}
+
+async function loadAccountSession() {
+  const session = await apiRequest('/api/auth/session')
+  accountRole.value = session.user?.role || ''
+  accountEmail.value = session.user?.email || ''
+  accountPermissions.value = session.user?.permissions || []
+  mustChangePassword.value = session.mustChangePassword
+  return session
+}
+
+async function createVisitorAccount() {
+  busy.value = true
+  errorMessage.value = ''
+  notice.value = ''
+  try {
+    if (password.value !== confirmPassword.value) throw new Error('The passwords do not match.')
+    await apiRequest('/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({ email: identifier.value, password: password.value }),
+    })
+    signupMode.value = false
+    confirmPassword.value = ''
+    password.value = ''
+    notice.value = 'Visitor account created. Sign in with your email and password.'
+  } catch (error) {
+    errorMessage.value = error.message
+  } finally {
+    busy.value = false
   }
 }
 
@@ -319,7 +431,8 @@ function removeContentItem(index) {
 
 function updateContentField(record, field, value) {
   if (field.type === 'list') {
-    record[field.key] = value.split(/[\n,]/).map((entry) => entry.trim()).filter(Boolean)
+    // Keep the raw text while editing so spaces between words are not trimmed on each keystroke.
+    record[field.key] = value
   } else if (field.type === 'number') {
     record[field.key] = value === '' ? '' : Number(value)
   } else {
@@ -341,6 +454,8 @@ function serializeContentRecord(record, fields) {
     const value = result[field.key]
     if (field.type === 'json' && typeof value === 'string') {
       result[field.key] = value.trim() ? JSON.parse(value) : null
+    } else if (field.type === 'list' && typeof value === 'string') {
+      result[field.key] = value.split(/[\n,]/).map((entry) => entry.trim()).filter(Boolean)
     } else if (field.type === 'number' && value === '') {
       result[field.key] = null
     }
@@ -358,8 +473,9 @@ async function signIn() {
     })
     authenticated.value = true
     mustChangePassword.value = session.mustChangePassword
+    await loadAccountSession()
     password.value = ''
-    if (!mustChangePassword.value) await Promise.all([loadDashboardData(), loadContent()])
+    if (!mustChangePassword.value) await initializeWorkspace()
   } catch (error) {
     authenticated.value = false
     errorMessage.value = error.message
@@ -382,7 +498,8 @@ async function signInWithGoogle(credentialResponse) {
     })
     authenticated.value = true
     mustChangePassword.value = session.mustChangePassword
-    if (!mustChangePassword.value) await Promise.all([loadDashboardData(), loadContent()])
+    await loadAccountSession()
+    if (!mustChangePassword.value) await initializeWorkspace()
   } catch (error) {
     errorMessage.value = error.message
   } finally {
@@ -429,7 +546,8 @@ async function changePassword() {
     oldPassword.value = ''
     newPassword.value = ''
     notice.value = 'Password changed. Your dashboard is ready.'
-    await Promise.all([loadDashboardData(), loadContent()])
+    await loadAccountSession()
+    await initializeWorkspace()
   } catch (error) {
     errorMessage.value = error.message
   } finally {
@@ -462,6 +580,9 @@ async function signOut() {
   try { await apiRequest('/api/auth/logout', { method: 'POST' }) } catch {}
   authenticated.value = false
   mustChangePassword.value = false
+  accountRole.value = ''
+  accountEmail.value = ''
+  accountPermissions.value = []
   activeTab.value = 'overview'
   password.value = ''
   oldPassword.value = ''
@@ -477,11 +598,12 @@ function formatDate(value) {
 
 onMounted(async () => {
   try {
-    const session = await apiRequest('/api/auth/session')
+    await loadAccountSession()
     authenticated.value = true
-    mustChangePassword.value = session.mustChangePassword
-    if (!mustChangePassword.value) await Promise.all([loadDashboardData(), loadContent()])
-  } catch {}
+    if (!mustChangePassword.value) await initializeWorkspace()
+  } catch {
+    authenticated.value = false
+  }
   if (!authenticated.value) initializeGoogleSignIn()
 })
 </script>
@@ -506,15 +628,15 @@ onMounted(async () => {
           <span class="admin-login__node admin-login__node--one"></span>
           <span class="admin-login__node admin-login__node--two"></span>
         </div>
-        <div class="admin-login__meta"><span>01 / OWNER WORKSPACE</span><span>CONTENT Â· ACCESS Â· INQUIRIES</span></div>
+        <div class="admin-login__meta"><span>01 / TEAM WORKSPACE</span><span>CONTENT Â· ACCESS Â· INQUIRIES</span></div>
       </aside>
       <div class="admin-login__card">
         <div class="admin-login__card-top"><span class="admin-login__lock">JM</span><span class="admin-role"><i></i> SESSION PROTECTED</span></div>
         <p class="admin-kicker">JAGRITI MANDAL / PRIVATE AREA</p>
-        <h1>Owner sign in<span>.</span></h1>
-        <p class="admin-muted">Sign in with your administrator account.</p>
-        <form @submit.prevent="signIn">
-          <label for="admin-identifier">Username or email</label>
+        <h1>{{ signupMode ? 'Create account' : 'Account sign in' }}<span>.</span></h1>
+        <p class="admin-muted">{{ signupMode ? 'Create a visitor account with your email and password.' : 'Sign in with your visitor or team account.' }}</p>
+        <form v-if="!signupMode" @submit.prevent="signIn">
+          <label for="admin-identifier">Email or username</label>
           <div class="admin-token-field">
             <input id="admin-identifier" v-model="identifier" type="text" autocomplete="username" autocapitalize="off" spellcheck="false" required />
           </div>
@@ -525,16 +647,28 @@ onMounted(async () => {
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path v-if="showLoginPassword" d="m4 4 16 16"/></svg>
             </button>
           </div>
-          <button class="admin-button admin-button--primary" type="submit" :disabled="busy">
-            {{ busy ? 'Signing in…' : 'Sign in' }}
-          </button>
+          <button class="admin-button admin-button--primary" type="submit" :disabled="busy">{{ busy ? 'Signing in…' : 'Sign in' }}</button>
+        </form>
+        <form v-else @submit.prevent="createVisitorAccount">
+          <label for="signup-email">Gmail address</label>
+          <input id="signup-email" v-model="identifier" type="email" autocomplete="email" required />
+          <label for="signup-password">Password (12 characters minimum)</label>
+          <input id="signup-password" v-model="password" type="password" autocomplete="new-password" minlength="12" maxlength="256" required />
+          <label for="signup-confirm-password">Confirm password</label>
+          <input id="signup-confirm-password" v-model="confirmPassword" type="password" autocomplete="new-password" minlength="12" maxlength="256" required />
+          <button class="admin-button admin-button--primary" type="submit" :disabled="busy">{{ busy ? 'Creating account…' : 'Create visitor account' }}</button>
         </form>
         <template v-if="googleClientId">
-          <div class="admin-login__divider"><span>OR</span></div>
-          <div ref="googleButton" class="admin-login__google-button"></div>
+          <div v-show="!signupMode" class="admin-login__divider"><span>OR</span></div>
+          <div v-show="!signupMode" ref="googleButton" class="admin-login__google-button"></div>
         </template>
-        <p v-else class="admin-token-hint">Google sign-in needs a Client ID in the frontend and backend environment.</p>
+        <p v-else-if="!signupMode" class="admin-token-hint">Google sign-in needs a Client ID in the frontend and backend environment.</p>
+        <div class="admin-login__account-request">
+          <span>{{ signupMode ? 'Already have an account?' : 'Don’t have an account?' }}</span>
+          <button type="button" class="admin-login__account-link" @click="toggleSignup">{{ signupMode ? 'Sign in' : 'Create one' }} <span aria-hidden="true">↗</span></button>
+        </div>
         <p v-if="errorMessage" class="admin-message admin-message--error" role="alert">{{ errorMessage }}</p>
+        <p v-if="notice" class="admin-message admin-message--success" role="status">{{ notice }}</p>
         <a class="admin-login__footer-link" href="/">Return to public portfolio <span>↗</span></a>
       </div>
       <footer class="admin-login__footer">
@@ -570,36 +704,47 @@ onMounted(async () => {
       </div>
     </section>
 
+    <section v-else-if="authenticated && accountRole === 'visitor'" class="admin-login">
+      <div class="admin-login__card">
+        <p class="admin-kicker">PORTFOLIO ACCOUNT</p>
+        <h1>You’re signed in<span>.</span></h1>
+        <p class="admin-muted">Your visitor account is active for {{ accountEmail }}.</p>
+        <a class="admin-button admin-button--primary admin-visitor-return" href="/">Go to portfolio</a>
+        <button class="admin-quiet-button" type="button" @click="signOut">Sign out</button>
+      </div>
+    </section>
+
     <template v-else-if="authenticated">
       <header class="admin-header">
         <a class="admin-brand" href="/"><span>JM</span> PORTFOLIO CONTROL</a>
-        <div class="admin-header__right"><span class="admin-role"><i></i> OWNER ACCESS</span><ThemeToggle /><button class="admin-quiet-button" @click="signOut">Sign out</button></div>
+        <div class="admin-header__right"><span class="admin-role"><i></i> {{ accountRole.toUpperCase() }} ACCESS</span><ThemeToggle /><button class="admin-quiet-button" @click="signOut">Sign out</button></div>
       </header>
 
       <div class="admin-layout">
         <aside class="admin-sidebar">
           <p class="admin-kicker">WORKSPACE</p>
-          <button :class="{ 'is-active': activeTab === 'overview' }" @click="activeTab = 'overview'">Overview</button>
-          <button :class="{ 'is-active': activeTab === 'content' }" @click="activeTab = 'content'; loadContent()">Portfolio content</button>
-          <button :class="{ 'is-active': activeTab === 'menus' }" @click="activeTab = 'menus'; loadAccessData()">Menus</button>
-          <button :class="{ 'is-active': activeTab === 'roles' }" @click="activeTab = 'roles'; loadAccessData()">Roles</button>
-          <button :class="{ 'is-active': activeTab === 'inquiries' }" @click="activeTab = 'inquiries'">Inquiries <span>{{ totalInquiries }}</span></button>
+          <button v-for="tab in availableTabs" :key="tab.id" :class="{ 'is-active': activeTab === tab.id }" @click="selectTab(tab.id)">{{ tab.label }}<span v-if="tab.id === 'inquiries'">{{ totalInquiries }}</span></button>
           <a href="/" class="admin-sidebar__public">View public site ↗</a>
         </aside>
 
         <section class="admin-main">
           <div class="admin-title-row">
             <div>
-              <p class="admin-kicker">OWNER DASHBOARD</p>
-              <h1>{{ ({ overview: 'Overview', content: 'Portfolio content', menus: 'Menu management', roles: 'Role management', inquiries: 'Inquiries' })[activeTab] }}<span>.</span></h1>
+              <p class="admin-kicker">{{ accountRole.toUpperCase() }} WORKSPACE</p>
+              <h1>{{ activeTabLabel }}<span>.</span></h1>
             </div>
-            <button class="admin-button" :disabled="busy" @click="refreshDashboardData">Refresh data</button>
+            <button v-if="['overview', 'inquiries'].includes(activeTab)" class="admin-button" :disabled="busy" @click="refreshDashboardData">Refresh data</button>
           </div>
 
           <p v-if="errorMessage" class="admin-message admin-message--error" role="alert">{{ errorMessage }}</p>
           <p v-if="notice" class="admin-message admin-message--success" role="status">{{ notice }}</p>
 
-          <template v-if="activeTab === 'overview'">
+          <section v-if="activeTab === 'no-access'" class="admin-panel">
+            <h2>No workspace permissions</h2>
+            <p class="admin-muted">Your account is signed in, but no dashboard tools are assigned to the {{ accountRole }} role. Contact the portfolio owner to update your role.</p>
+          </section>
+
+          <template v-else-if="activeTab === 'overview'">
             <div class="admin-stat-grid">
               <article class="admin-stat-card"><span>ALL-TIME UNIQUE VISITORS</span><strong>{{ visitorTotals.uniqueVisitors }}</strong><small>Distinct browser IDs recorded</small></article>
               <article class="admin-stat-card"><span>30-DAY WINDOW VISITS</span><strong>{{ visitorTotals.countedVisits }}</strong><small>Repeat visits count after 30 days</small></article>
@@ -683,6 +828,27 @@ onMounted(async () => {
             </div>
           </section>
 
+          <section v-else-if="activeTab === 'users'" class="admin-panel">
+            <div class="admin-editor-heading">
+              <div><h2>Create a team account</h2><p>Choose a custom role. The new user must change the temporary password at first sign-in.</p></div>
+            </div>
+            <p v-if="!assignableRoles.length" class="admin-empty">Create a custom role in Role management before adding team accounts.</p>
+            <form v-else class="admin-crud-form admin-user-form" @submit.prevent="saveUser">
+              <label>Username<input v-model="userForm.username" minlength="3" maxlength="64" autocomplete="off" required /></label>
+              <label>Email<input v-model="userForm.email" type="email" maxlength="320" autocomplete="off" required /></label>
+              <label>Temporary password<input v-model="userForm.password" type="password" minlength="12" maxlength="256" autocomplete="new-password" required /></label>
+              <label>Role<select v-model="userForm.roleId" required><option v-for="role in assignableRoles" :key="role.id" :value="String(role.id)">{{ role.name }}</option></select></label>
+              <button class="admin-button admin-button--primary" type="submit" :disabled="busy">{{ busy ? 'Creating account…' : 'Create user' }}</button>
+            </form>
+            <p class="admin-empty">Share temporary credentials with the employee through a secure channel. They sign in using the same Sign in page.</p>
+            <div class="admin-table-wrap">
+              <table class="admin-table"><thead><tr><th>User</th><th>Email</th><th>Role</th><th>Status</th><th>Last sign-in</th></tr></thead>
+                <tbody><tr v-for="user in users" :key="user.id"><td>{{ user.username }}<small>ID {{ user.id }}</small></td><td>{{ user.email }}</td><td>{{ user.roleName }}</td><td>{{ user.isActive ? 'Active' : 'Disabled' }}{{ user.mustChangePassword ? ' · Change password required' : '' }}</td><td>{{ user.lastLoginAt ? formatDate(user.lastLoginAt) : 'Never' }}</td></tr></tbody>
+              </table>
+              <p v-if="!users.length" class="admin-empty">No team accounts yet.</p>
+            </div>
+          </section>
+
           <section v-else-if="activeTab === 'inquiries'" class="admin-inquiry-columns">
             <div class="admin-panel">
               <div class="admin-panel__heading"><h2>Contact inquiries</h2><span>{{ submissions.contact.length }}</span></div>
@@ -753,6 +919,11 @@ onMounted(async () => {
 .admin-login__card .admin-button { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 46px; margin-top: 8px; padding-inline: 15px; }
 .admin-login__footer-link { display: flex; justify-content: space-between; margin-top: 28px; color: #a4a8b6; font-size: 10px; }
 .admin-login__footer-link span { color: #ff72b6; }
+.admin-login__account-request { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; margin-top: 17px; border-top: 1px solid rgba(225,229,255,.1); color: #a4a8b6; font-size: 10px; }
+.admin-login__account-link { padding: 0; border: 0; color: #ff72b6; background: transparent; font-size: 10px; font-weight: 700; cursor: pointer; }
+.admin-login__account-link:hover { color: #ffd0e6; }
+.admin-login__account-link span { margin-left: 5px; }
+.admin-visitor-return { display: flex; width: max-content; margin: 22px 0 12px; }
 .admin-login__footer { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 15px; padding: 16px 2px 0; border-top: 1px solid rgba(225,229,255,.1); color: #777d8c; font: 8px 'DM Mono', monospace; letter-spacing: .08em; }
 .admin-login__footer i { color: #ff72b6; font-style: normal; }
 .admin-kicker { color: #ff72b6; font: 9px 'DM Mono', monospace; letter-spacing: .13em; }
@@ -824,6 +995,7 @@ textarea { min-height: 360px; resize: vertical; line-height: 1.7; }
 .admin-inquiry-card p, .admin-empty { color: #a4a8b6; font-size: 11px; line-height: 1.7; overflow-wrap: anywhere; }
 .admin-empty { margin: 20px 0 4px; }
 .admin-crud-form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; gap: 12px; padding: 16px; margin-bottom: 24px; border: 1px solid rgba(225,229,255,.1); background: rgba(0,0,0,.13); }
+.admin-user-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .admin-crud-form > label { display: grid; gap: 7px; color: #a4a8b6; font-size: 10px; }
 .admin-crud-form input:not([type="checkbox"]), .admin-crud-form select { width: 100%; min-width: 0; height: 38px; padding: 0 10px; border: 1px solid rgba(225,229,255,.16); border-radius: 0; color: #eff1f7; background: #0b0c13; font: 10px 'DM Mono', monospace; }
 .admin-crud-form select option { color: #eff1f7; background: #11131c; }
@@ -862,4 +1034,6 @@ textarea { min-height: 360px; resize: vertical; line-height: 1.7; }
 :global(html[data-theme='nebula']) .admin-crud-form select, :global(html[data-theme='nebula']) .admin-crud-form textarea { border-color: var(--line); color: var(--ink); background: #0a0e20; }
 :global(html[data-theme='nebula']) .admin-sidebar { border-color: var(--line); background: rgba(17,22,42,.65); }
 :global(html[data-theme='nebula']) .admin-button--primary { border-color: var(--mint); color: #0a0b18; background: var(--mint); }
+:global(html[data-theme='light']) .admin-login__account-request { border-color: var(--line); color: var(--muted); }
+:global(html[data-theme='light']) .admin-login__account-link { color: var(--mint); }
 </style>

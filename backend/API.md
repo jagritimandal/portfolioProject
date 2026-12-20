@@ -2,10 +2,11 @@
 
 ## Roles
 
-- `visitor`: anonymous role; public routes allow portfolio reads and contact or meeting submissions.
+- `visitor`: the role used by anonymous public requests and self-registered visitor accounts; its permissions are limited to public portfolio access and inquiries.
 - `owner`: administrator accounts sign in with a username or email and password. The server issues an eight-hour HTTP-only, same-site session cookie. The first account must change its password before opening the dashboard.
+- Custom roles can be assigned to team accounts. The owner creates accounts in the dashboard with a temporary password; team members sign in at `/signin` and must change that password at first sign-in. The frontend also keeps `/login` as an alias. A manager can only assign roles whose permissions are within their own permission set.
 
-The MySQL RBAC schema uses `roles`, `permissions`, `role_permissions`, `users`, and `auth_sessions`. Startup seeds visitor and owner roles and their permissions. To create the first administrator, set a random `ADMIN_SETUP_TOKEN` of at least 32 characters in `backend/.env`, start the API, then call `POST /api/auth/setup` once with `{ username, email?, password, setupToken }`. Use an initial password of at least 8 characters. The setup endpoint rejects further account creation after the first user exists. The setup token is only needed for this one-time request.
+The MySQL RBAC schema uses `roles`, `permissions`, `role_permissions`, `users`, and `auth_sessions`. Startup seeds visitor and owner roles and their permissions. To create the first owner account, set a random `ADMIN_SETUP_TOKEN` of at least 32 characters in `backend/.env`, start the API, then call `POST /api/auth/setup` once with `{ username, email?, password, setupToken }`. Use an initial password of at least 8 characters. This one-time setup endpoint cannot create additional accounts. After the owner account exists, anyone can register a visitor account from the shared sign-in page with a Gmail address and password. Registration always assigns the built-in `visitor` role; it cannot grant dashboard access. The setup token is only needed for the one-time owner request.
 
 `ADMIN_API_TOKEN` remains available for direct API clients that use bearer authentication. The frontend dashboard uses administrator sessions instead. If configuring the optional bearer token, use a random value of at least 32 characters; the raw value is never stored in MySQL.
 
@@ -19,9 +20,10 @@ The MySQL connection and auth settings are read from `backend/.env`. Set your lo
 | --- | --- | --- | --- |
 | GET | `/api/health` | Public | Backend and MySQL health |
 | POST | `/api/auth/setup` | One-time | Create the first super-admin using `ADMIN_SETUP_TOKEN`; provide `{ username, email?, password, setupToken }` |
+| POST | `/api/auth/register` | Public (rate limited) | After owner setup, create a visitor account with `{ email, password }`; email must be Gmail and password must be at least 12 characters. New rows are assigned the built-in `visitor` role. |
 | POST | `/api/auth/login` | Public | Sign in with `{ identifier, password }`; sets an HTTP-only session cookie |
-| POST | `/api/auth/google` | Public | Verify a Google Identity Services credential and sign in an existing admin with the same verified email |
-| GET | `/api/auth/session` | Session | Check the current admin session and first-login password-change status |
+| POST | `/api/auth/google` | Public | Verify a Google Identity Services credential and sign in an existing team account with the same verified email |
+| GET | `/api/auth/session` | Session | Check the current account role, permissions, and first-login password-change status |
 | POST | `/api/auth/password` | Session | Change password with `{ oldPassword, newPassword }` |
 | POST | `/api/auth/logout` | Public | Revoke the current session and clear its cookie |
 | GET | `/api/profile` | Visitor | Public profile |
@@ -52,10 +54,13 @@ The MySQL connection and auth settings are read from `backend/.env`. Set your lo
 | POST | `/api/admin/roles` | Owner (`roles:manage`) | Create a role and assign permissions |
 | POST | `/api/admin/roles/:id/update` | Owner (`roles:manage`) | Update a role and its permissions |
 | POST | `/api/admin/roles/:id/delete` | Owner (`roles:manage`) | Delete a role if unused and not built in |
+| GET | `/api/admin/users` | `users:manage` | List team accounts without password data |
+| GET | `/api/admin/users/assignable-roles` | `users:manage` | List non-owner roles within the current account's permission set |
+| POST | `/api/admin/users` | `users:manage` | Create `{ username, email, password, roleId }`; account must change its temporary password at sign-in |
 
 ## Current limitation
 
-The backend connects to a local MySQL instance. Email delivery, AI, inquiry spam controls, and database backups are not implemented yet. The login applies a per-account lock after five failed attempts; deployment should also add network-level rate limiting. The visitor API hashes client-provided browser UUIDs and filters common bot user agents. The frontend stores the random browser UUID in local storage; disclose this identifier in the site's privacy information. The local SQLite file from the earlier setup is retained but is no longer read or updated. The development script runs without Node's watch mode because this Windows environment blocks its child-process spawn.
+The backend connects to a local MySQL instance. Registration currently checks the Gmail address format and creates the account immediately; it does not verify mailbox ownership or send email. Email delivery, AI, inquiry spam controls, and database backups are not implemented yet. Signup has an in-memory per-IP rate limit, which resets when the API restarts and should be replaced with shared network-level limiting before deploying multiple API instances. Login also applies a per-account lock after five failed attempts. The visitor API hashes client-provided browser UUIDs and filters common bot user agents. The frontend stores the random browser UUID in local storage; disclose this identifier in the site's privacy information. The local SQLite file from the earlier setup is retained but is no longer read or updated. The development script runs without Node's watch mode because this Windows environment blocks its child-process spawn.
 
 ## Backend organization
 

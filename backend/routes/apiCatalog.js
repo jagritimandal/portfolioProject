@@ -1,6 +1,7 @@
 export const apiCatalog = [
   ['GET', '/api/health'],
   ['POST', '/api/auth/setup'],
+  ['POST', '/api/auth/register'],
   ['POST', '/api/auth/login'],
   ['GET', '/api/auth/session'],
   ['POST', '/api/auth/password'],
@@ -32,4 +33,7 @@ export const apiCatalog = [
   ['POST', '/api/admin/roles'],
   ['POST', '/api/admin/roles/:id/update'],
   ['POST', '/api/admin/roles/:id/delete'],
+  ['GET', '/api/admin/users'],
+  ['GET', '/api/admin/users/assignable-roles'],
+  ['POST', '/api/admin/users'],
 ]

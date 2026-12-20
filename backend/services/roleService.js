@@ -17,6 +17,7 @@ const requiredOwnerPermissions = [
   'submissions:read',
   'menus:manage',
   'roles:manage',
+  'users:manage',
 ]
 const roleNamePattern = /^[a-z][a-z0-9_-]{1,39}$/
 

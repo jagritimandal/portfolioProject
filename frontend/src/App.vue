@@ -15,8 +15,8 @@ const visitorCount = ref(null)
 const portfolio = ref({ profile: {}, skills: [], experience: [], projects: [], services: [], resume: null })
 const contentLoaded = ref(false)
 const contentError = ref(false)
-const isAdminRoute = ['/admin', '/admin/', '/login', '/login/'].includes(window.location.pathname)
-const slides = [
+const isAdminRoute = ['/admin', '/admin/', '/signin', '/signin/', '/login', '/login/'].includes(window.location.pathname)
+const pageDefinitions = [
   { id: 'home', label: 'Home' },
   { id: 'about', label: 'About' },
   { id: 'skills', label: 'Skills' },
@@ -25,29 +25,40 @@ const slides = [
   { id: 'services', label: 'Services' },
   { id: 'contact', label: 'Contact' },
 ]
+const pageAliases = { project: 'projects', service: 'services' }
+function menuPageId(href) {
+  if (typeof href !== 'string' || !href.startsWith('#')) return null
+  const id = href.slice(1).toLowerCase()
+  const pageId = pageAliases[id] || id
+  return pageDefinitions.some((page) => page.id === pageId) ? pageId : null
+}
+const primaryMenus = computed(() => portfolio.value.menus || [])
+const slides = computed(() => {
+  const linkedPages = new Set(primaryMenus.value.map((item) => menuPageId(item.href)).filter(Boolean))
+  return pageDefinitions.filter((page) => page.id === 'home' || linkedPages.has(page.id))
+})
 const profile = computed(() => portfolio.value.profile || {})
 const skills = computed(() => portfolio.value.skills || [])
 const experience = computed(() => portfolio.value.experience || [])
 const projects = computed(() => portfolio.value.projects || [])
 const services = computed(() => portfolio.value.services || [])
 const resume = computed(() => portfolio.value.resume || {})
-const primaryMenus = computed(() => portfolio.value.menus || [])
 let swipeStart = null
 
 function goToSlide(index, addHistory = true) {
-  if (index < 0 || index >= slides.length) return
+  if (index < 0 || index >= slides.value.length) return
   activeSlide.value = index
   menuOpen.value = false
-  nextTick(() => document.getElementById(slides[index].id)?.focus({ preventScroll: true }))
-  const hash = `#${slides[index].id}`
+  nextTick(() => document.getElementById(slides.value[index]?.id)?.focus({ preventScroll: true }))
+  const hash = `#${slides.value[index].id}`
   if (window.location.hash !== hash) {
-    if (addHistory) window.history.pushState({ slide: slides[index].id }, '', hash)
-    else window.history.replaceState({ slide: slides[index].id }, '', hash)
+    if (addHistory) window.history.pushState({ slide: slides.value[index].id }, '', hash)
+    else window.history.replaceState({ slide: slides.value[index].id }, '', hash)
   }
 }
 
 function slideIndex(id) {
-  return slides.findIndex((slide) => slide.id === id)
+  return slides.value.findIndex((slide) => slide.id === id)
 }
 
 function goToSection(id) {
@@ -56,15 +67,27 @@ function goToSection(id) {
 }
 
 function goToMenuItem(event, item) {
-  const index = item.href.startsWith('#') ? slideIndex(item.href.slice(1)) : -1
+  const pageId = menuPageId(item.href)
+  const index = pageId ? slideIndex(pageId) : -1
   if (index < 0) return
   event.preventDefault()
   goToSlide(index)
 }
 
 function syncSlideFromHash() {
-  const index = slides.findIndex((slide) => `#${slide.id}` === window.location.hash)
-  if (index >= 0) activeSlide.value = index
+  const pageId = menuPageId(window.location.hash)
+  const index = pageId ? slideIndex(pageId) : -1
+  if (index >= 0) {
+    activeSlide.value = index
+    if (window.location.hash !== `#${pageId}`) {
+      window.history.replaceState({ slide: pageId }, '', `#${pageId}`)
+    }
+    return
+  }
+  activeSlide.value = 0
+  if (window.location.hash && window.location.hash !== '#home') {
+    window.history.replaceState({ slide: 'home' }, '', '#home')
+  }
 }
 
 function handleSlideKeydown(event) {
@@ -73,7 +96,7 @@ function handleSlideKeydown(event) {
   if (target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))) return
   if (event.key === 'ArrowRight') {
     event.preventDefault()
-    goToSlide(Math.min(activeSlide.value + 1, slides.length - 1))
+    goToSlide(Math.min(activeSlide.value + 1, slides.value.length - 1))
   } else if (event.key === 'ArrowLeft') {
     event.preventDefault()
     goToSlide(Math.max(activeSlide.value - 1, 0))
@@ -113,6 +136,7 @@ async function refreshPortfolioContent() {
   contentLoaded.value = false
   try {
     portfolio.value = await loadPortfolioContent()
+    syncSlideFromHash()
     const profileData = portfolio.value.profile || {}
     document.title = profileData.pageTitle || `${profileData.fullName || 'Portfolio'} | Portfolio`
     document.querySelector('meta[name="description"]')?.setAttribute('content', profileData.metaDescription || profileData.heroSummary || '')
@@ -125,7 +149,6 @@ async function refreshPortfolioContent() {
 
 onMounted(async () => {
   if (isAdminRoute) return
-  syncSlideFromHash()
   window.addEventListener('keydown', handleSlideKeydown)
   window.addEventListener('popstate', syncSlideFromHash)
   refreshPortfolioContent()
@@ -180,12 +203,12 @@ onBeforeUnmount(() => {
           :class="item.href === '#contact' ? 'main-nav__contact' : 'main-nav__item'"
           :data-index="String(index + 1).padStart(2, '0')"
           :href="item.href"
-          :aria-current="item.href.startsWith('#') && activeSlide === slideIndex(item.href.slice(1)) ? 'page' : undefined"
+          :aria-current="menuPageId(item.href) && activeSlide === slideIndex(menuPageId(item.href)) ? 'page' : undefined"
           @click="goToMenuItem($event, item)"
         >
           {{ item.label }}<span v-if="item.href === '#contact'" aria-hidden="true">↗</span>
         </a>
-        <a class="main-nav__item" data-index="06" href="/login">Sign in</a>
+        <a class="main-nav__item main-nav__signin" data-index="06" href="/signin">Sign in</a>
       </nav>
       <ThemeToggle />
     </header>
@@ -204,7 +227,7 @@ onBeforeUnmount(() => {
           </div>
           <p class="hero__summary">{{ profile.heroSummary }}</p>
           <div class="hero__actions">
-            <a class="button button--primary" href="#experience" @click.prevent="goToSlide(3)">{{ profile.heroExperienceLabel }} <span aria-hidden="true">↘</span>
+            <a class="button button--primary" href="#experience" @click.prevent="goToSection('experience')">{{ profile.heroExperienceLabel }} <span aria-hidden="true">↘</span>
             </a>
             <a class="text-link" href="#contact" @click.prevent="goToSection('contact')">{{ profile.heroContactLabel }} <span aria-hidden="true">↗</span></a>
           </div>
