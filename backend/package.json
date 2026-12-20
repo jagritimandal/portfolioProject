@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "express": "^5.1.0",
+    "google-auth-library": "^11.4.1",
     "mysql2": "^3.27.0"
   }
 }

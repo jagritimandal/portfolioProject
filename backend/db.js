@@ -50,6 +50,37 @@ export async function initializeDatabase() {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
   `)
   await database.execute(`
+    CREATE TABLE IF NOT EXISTS users (
+      id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      username VARCHAR(64) NOT NULL UNIQUE,
+      email VARCHAR(320) NULL UNIQUE,
+      google_subject VARCHAR(255) NULL UNIQUE,
+      password_hash VARCHAR(255) NOT NULL,
+      role_id SMALLINT UNSIGNED NOT NULL,
+      is_active BOOLEAN NOT NULL DEFAULT TRUE,
+      must_change_password BOOLEAN NOT NULL DEFAULT TRUE,
+      failed_login_attempts SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+      locked_until DATETIME NULL,
+      last_login_at DATETIME NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      INDEX users_role_active (role_id, is_active),
+      CONSTRAINT fk_users_role FOREIGN KEY (role_id) REFERENCES roles(id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
+  `)
+  await database.execute(`
+    CREATE TABLE IF NOT EXISTS auth_sessions (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      user_id INT UNSIGNED NOT NULL,
+      token_sha256 CHAR(64) NOT NULL UNIQUE,
+      expires_at DATETIME NOT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      revoked_at DATETIME NULL,
+      INDEX auth_sessions_user_expiry (user_id, expires_at),
+      CONSTRAINT fk_auth_sessions_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
+  `)
+  await database.execute(`
     CREATE TABLE IF NOT EXISTS menu_items (
       id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
       menu_key VARCHAR(64) NOT NULL UNIQUE,
@@ -76,6 +107,7 @@ export async function initializeDatabase() {
       ('portfolio:read', 'Read public portfolio information'),
       ('inquiry:create', 'Submit contact and meeting requests'),
       ('visitors:count', 'Record a deduplicated visitor and read public totals'),
+      ('users:manage', 'Create employee accounts and assign non-owner roles'),
       ('roles:manage', 'Create and manage portfolio roles'),
       ('menus:manage', 'Create and manage navigation menu items'),
       ('content:manage', 'Create and update portfolio content'),
