@@ -151,12 +151,34 @@ h2 span { color: #aab0bc; }
 .experience-item__arrow { color: var(--subtle); }
 .experience__note { grid-column: 2; margin-top: -55px; }
 .contact { padding-bottom: 90px; }
-.contact-panel { position: relative; display: flex; justify-content: space-between; gap: 40px; min-height: 330px; padding: 48px; overflow: hidden; border: 1px solid rgba(255,114,182,.25); background: radial-gradient(ellipse at 85% 120%, rgba(255,114,182,.13), transparent 42%), #11131c; }
+.contact-panel { position: relative; display: grid; grid-template-columns: minmax(0, .85fr) minmax(360px, 1.15fr); align-items: start; gap: 44px; min-height: 420px; padding: 48px; overflow: hidden; border: 1px solid rgba(255,114,182,.25); background: radial-gradient(ellipse at 85% 120%, rgba(255,114,182,.13), transparent 42%), #11131c; }
 .contact-panel .eyebrow { margin-bottom: 24px; }
 .contact-panel h2 { position: relative; z-index: 1; font-size: clamp(40px, 5vw, 64px); }
 .contact-panel h2 span { color: #aab0bc; }
-.contact-panel__action { position: relative; z-index: 1; align-self: end; width: min(310px, 100%); }
-.contact-panel__action p { margin-bottom: 18px; color: var(--muted); font-size: 11px; line-height: 1.8; }
+.contact-panel__intro, .contact-form-card { position: relative; z-index: 1; }
+.contact-panel__description { max-width: 380px; margin: 18px 0; color: var(--muted); font-size: 12px; line-height: 1.8; }
+.contact-direct-links { display: flex; flex-wrap: wrap; gap: 10px 17px; margin-top: 28px; }
+.contact-direct-links a { color: var(--lavender); font: 10px var(--mono); }
+.contact-direct-links a:hover { color: var(--mint); }
+.contact-form-card { padding: 20px; border: 1px solid rgba(225,229,255,.15); background: rgba(8,10,18,.82); backdrop-filter: blur(12px); }
+.contact-mode-switch { display: flex; gap: 6px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.contact-mode-switch button { border: 1px solid transparent; padding: 9px 10px; color: var(--muted); background: transparent; font: 10px var(--mono); cursor: pointer; }
+.contact-mode-switch button.is-active { border-color: rgba(255,114,182,.35); color: var(--ink); background: rgba(255,114,182,.1); }
+.contact-form__limit { margin: 12px 0 0; color: var(--subtle); font: 9px/1.5 var(--mono); }
+.contact-form { display: grid; gap: 12px; padding-top: 15px; }
+.contact-form__datetime { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 12px; }
+.contact-form label { display: grid; gap: 6px; color: var(--muted); font: 10px var(--mono); }
+.contact-form input, .contact-form textarea, .contact-form select { width: 100%; min-width: 0; border: 1px solid rgba(225,229,255,.18); border-radius: 0; padding: 10px 11px; color: var(--ink); background: rgba(8,10,18,.82); font: 12px 'DM Mono', monospace; }
+.contact-form input[type='time'] { display: block; width: 190px; max-width: 100%; color-scheme: dark; cursor: pointer; }
+.contact-form__time-hint { color: var(--subtle); font: 9px/1.6 var(--mono); }
+.contact-form select { appearance: none; padding-right: 34px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14'%3E%3Cpath d='m3 5 4 4 4-4' fill='none' stroke='%23d8c9e8' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 10px center; background-size: 14px; cursor: pointer; }
+.contact-form select.contact-form__time-select { width: 100%; max-width: 190px; }
+.contact-form textarea { min-height: 82px; resize: vertical; line-height: 1.6; }
+.contact-form input:focus-visible, .contact-form textarea:focus-visible, .contact-form select:focus-visible, .contact-mode-switch button:focus-visible { outline: 2px solid var(--lavender); outline-offset: 2px; }
+.contact-form .button { justify-self: start; border: 1px solid #f0f1f5; cursor: pointer; }
+.contact-form .button:disabled { opacity: .6; cursor: wait; }
+.contact-form__feedback { margin: 12px 0 0; color: var(--mint); font-size: 11px; line-height: 1.6; }
+.contact-form__feedback.is-error { color: #ff9aab; }
 .button--light { background: #f0f1f5; color: #101218; }
 .button--light:hover { background: var(--mint); }
 .contact-panel__orbit { position: absolute; right: 15%; bottom: -310px; width: 440px; height: 440px; border: 1px solid rgba(255,114,182,.22); border-radius: 50%; box-shadow: 0 0 0 35px rgba(255,114,182,.025), 0 0 0 70px rgba(255,114,182,.02); }
@@ -171,6 +193,7 @@ h2 span { color: #aab0bc; }
 
 @media (max-width: 900px) {
   .section-wrap { width: min(100% - 48px, 720px); }
+  .contact-panel { grid-template-columns: 1fr; }
   .site-header { height: 70px; padding-inline: 24px; }
   .hero { min-height: auto; grid-template-columns: 1fr 0.8fr; padding-top: 55px; padding-bottom: 100px; }
   .hero__visual { min-height: 440px; }
@@ -180,6 +203,7 @@ h2 span { color: #aab0bc; }
 }
 
 @media (max-width: 650px) {
+  .contact-form__datetime { grid-template-columns: 1fr; }
   .section-wrap { width: calc(100% - 40px); }
   .site-header { height: 66px; padding-inline: 20px; }
   .menu-toggle { display: grid; gap: 5px; width: 40px; height: 40px; align-content: center; justify-items: center; border: 1px solid var(--line); background: transparent; color: var(--ink); }
@@ -215,8 +239,8 @@ h2 span { color: #aab0bc; }
   .skill-card p { font-size: 9px; }
   .experience-list { margin-top: 40px; }
   .experience__note { margin-top: 20px; }
-  .contact-panel { display: block; min-height: 420px; padding: 30px 24px; }
-  .contact-panel__action { margin-top: 45px; }
+  .contact-panel { grid-template-columns: 1fr; min-height: 0; padding: 30px 24px; }
+  .contact-form-card { padding: 16px; }
   .contact-panel__orbit { right: -180px; bottom: -330px; }
   .site-footer { flex-wrap: wrap; gap: 15px; padding-block: 23px; }
   .site-footer p { order: 3; width: 100%; }
@@ -247,7 +271,7 @@ html[data-theme='nebula'] .main-nav__surface { border-color: var(--line); backgr
 html[data-theme='nebula'] .hero__stack-card, html[data-theme='nebula'] .skill-card { border-color: var(--line); background: linear-gradient(145deg, rgba(53,27,48,.92), rgba(27,13,29,.9)); }
 html[data-theme='nebula'] .hero__summary, html[data-theme='nebula'] .about__body > p,
 html[data-theme='nebula'] .section-heading__aside, html[data-theme='nebula'] .experience-item__description,
-html[data-theme='nebula'] .contact-panel__action p { color: var(--muted); }
+html[data-theme='nebula'] .contact-panel__description { color: var(--muted); }
 html[data-theme='nebula'] .contact-panel { border-color: rgba(255,152,127,.32); background: radial-gradient(ellipse at 85% 120%, rgba(245,196,108,.15), transparent 42%), #281127; }
 html[data-theme='nebula'] .site-footer { color: var(--subtle); }
 html[data-theme='nebula'] .button--resume { border-color: var(--line); color: var(--ink); background: rgba(255,255,255,.035); }
@@ -391,7 +415,7 @@ html[data-theme='light'] .main-nav__item:hover { color: var(--ink); background: 
 html[data-theme='light'] .main-nav__contact { color: var(--ink); background: linear-gradient(135deg, rgba(155,62,131,.12), rgba(112,75,162,.08)); }
 html[data-theme='light'] .hero__role, html[data-theme='light'] .hero__summary,
 html[data-theme='light'] .section-heading__aside, html[data-theme='light'] .about__body > p,
-html[data-theme='light'] .experience-item__description, html[data-theme='light'] .contact-panel__action p { color: var(--muted); }
+html[data-theme='light'] .experience-item__description, html[data-theme='light'] .contact-panel__description { color: var(--muted); }
 html[data-theme='light'] .hero__availability { border-color: rgba(155,62,131,.2); background: rgba(155,62,131,.055); }
 html[data-theme='light'] .hero__availability strong, html[data-theme='light'] .hero__stack-card strong,
 html[data-theme='light'] .about__education, html[data-theme='light'] .experience-item h3 { color: var(--ink); }
@@ -412,6 +436,13 @@ html[data-theme='light'] .experience-console, html[data-theme='light'] .experien
 html[data-theme='light'] .experience-console__line strong { color: var(--ink); }
 html[data-theme='light'] .contact-panel { border-color: var(--line); background: radial-gradient(ellipse at 85% 120%, rgba(155,62,131,.13), transparent 42%), #fff; }
 html[data-theme='light'] .contact-panel h2 span { color: var(--lavender); }
+html[data-theme='light'] .contact-form-card { border-color: var(--line); background: rgba(255,255,255,.94); }
+html[data-theme='light'] .contact-mode-switch button.is-active { border-color: rgba(116,23,95,.3); color: var(--ink); background: rgba(116,23,95,.08); }
+html[data-theme='light'] .contact-form input, html[data-theme='light'] .contact-form textarea, html[data-theme='light'] .contact-form select { border-color: var(--line); color: #1b0b22; background-color: #fff; }
+html[data-theme='light'] .contact-form input[type='time'] { color-scheme: light; }
+html[data-theme='light'] .contact-form select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14'%3E%3Cpath d='m3 5 4 4 4-4' fill='none' stroke='%23402b4a' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+html[data-theme='light'] .contact-direct-links a { color: #74175f; }
+html[data-theme='light'] .contact-form__feedback.is-error { color: #a1263d; }
 html[data-theme='light'] .contact-panel__orbit { border-color: rgba(155,62,131,.2); box-shadow: 0 0 0 35px rgba(155,62,131,.035), 0 0 0 70px rgba(112,75,162,.025); }
 html[data-theme='light'] .site-footer { border-top-color: var(--line); }
 html[data-theme='light'] .site-footer > a:last-child { color: var(--ink); }
@@ -434,7 +465,7 @@ html[data-theme='light'] .main-nav__signin:hover { color: #fff; background: #5c1
 html[data-theme='light'] h1, html[data-theme='light'] h2, html[data-theme='light'] h3,
 html[data-theme='light'] .hero__role, html[data-theme='light'] .hero__summary,
 html[data-theme='light'] .about__body > p, html[data-theme='light'] .section-heading__aside,
-html[data-theme='light'] .experience-item__description, html[data-theme='light'] .contact-panel__action p,
+html[data-theme='light'] .experience-item__description, html[data-theme='light'] .contact-panel__description,
 html[data-theme='light'] .text-link, html[data-theme='light'] .site-footer,
 html[data-theme='light'] .hero__availability strong, html[data-theme='light'] .hero__stack-card strong,
 html[data-theme='light'] .hero__stack-card small { color: #35203e; }

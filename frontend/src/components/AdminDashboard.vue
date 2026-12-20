@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import ThemeToggle from './ThemeToggle.vue'
 
 const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID
@@ -19,6 +19,7 @@ const accountRole = ref('')
 const accountEmail = ref('')
 const accountPermissions = ref([])
 const busy = ref(false)
+const retryingSubmissionId = ref('')
 const errorMessage = ref('')
 const notice = ref('')
 const activeTab = ref('overview')
@@ -85,7 +86,10 @@ const contentFieldDefinitions = {
     { key: 'contactEyebrow', label: 'Contact · Eyebrow' }, { key: 'contactHeading', label: 'Contact · Main heading' },
     { key: 'contactHeadingAccent', label: 'Contact · Heading accent' },
     { key: 'contactDescription', label: 'Contact · Description', multiline: true },
-    { key: 'contactEmail', label: 'Contact · Email', inputType: 'email' }, { key: 'contactActionLabel', label: 'Contact · Button label' },
+    { key: 'contactEmail', label: 'Contact · Email', inputType: 'email' },
+    { key: 'linkedinUrl', label: 'Contact · LinkedIn URL', inputType: 'url' },
+    { key: 'whatsappNumber', label: 'Contact · WhatsApp number (include country code)' },
+    { key: 'contactActionLabel', label: 'Contact · Button label' },
     { key: 'resumeLabel', label: 'Resume · Button label' }, { key: 'footerRole', label: 'Footer · Role line' },
     { key: 'footerBackLabel', label: 'Footer · Home link' }, { key: 'visitorCountLabel', label: 'Footer · Visitor count label' },
   ],
@@ -204,6 +208,25 @@ async function refreshDashboardData() {
   }
 }
 
+async function retryInquiryEmails(item, type) {
+  retryingSubmissionId.value = item.id
+  errorMessage.value = ''
+  notice.value = ''
+  try {
+    await apiRequest(`/api/admin/submissions/${type}/${item.id}/retry-email`, { method: 'POST' })
+    notice.value = 'Email delivery retried. Check the delivery status below.'
+    await loadDashboardData()
+  } catch (error) {
+    errorMessage.value = error.message
+  } finally {
+    retryingSubmissionId.value = ''
+  }
+}
+
+function emailStatusLabel(status) {
+  return ({ sent: 'Sent', failed: 'Failed', skipped: 'Not configured', pending: 'Pending' })[status] || 'Unknown'
+}
+
 async function loadAccessData() {
   errorMessage.value = ''
   try {
@@ -264,15 +287,35 @@ async function loadActiveTabData() {
 }
 
 async function initializeWorkspace() {
-  activeTab.value = availableTabs.value[0]?.id || 'no-access'
+  const queryTab = new URLSearchParams(window.location.search).get('tab')
+  const stateTab = typeof window.history.state?.tab === 'string' ? window.history.state.tab : null
+  const requestedTab = queryTab || stateTab
+  const roleAllowedTab = availableTabs.value.find((tab) => tab.id === requestedTab)
+  activeTab.value = roleAllowedTab?.id || availableTabs.value[0]?.id || 'no-access'
+  window.history.replaceState({ tab: activeTab.value }, '', '/admin')
   if (activeTab.value !== 'no-access') await loadActiveTabData()
 }
 
 async function selectTab(tabId) {
   if (!availableTabs.value.some((tab) => tab.id === tabId)) return
   activeTab.value = tabId
+  window.history.pushState({ tab: tabId }, '', '/admin')
   notice.value = ''
   await loadActiveTabData()
+}
+
+function syncAdminTabFromUrl() {
+  if (authenticated.value && !mustChangePassword.value && accountRole.value !== 'visitor') {
+    initializeWorkspace().catch((error) => { errorMessage.value = error.message })
+  }
+}
+
+function normalizeAdminUrl() {
+  const queryTab = new URLSearchParams(window.location.search).get('tab')
+  const stateTab = typeof window.history.state?.tab === 'string' ? window.history.state.tab : null
+  if (window.location.pathname !== '/admin' || window.location.search || window.location.hash) {
+    window.history.replaceState({ tab: queryTab || stateTab }, '', '/admin')
+  }
 }
 
 async function loadAccountSession() {
@@ -597,6 +640,8 @@ function formatDate(value) {
 }
 
 onMounted(async () => {
+  normalizeAdminUrl()
+  window.addEventListener('popstate', syncAdminTabFromUrl)
   try {
     await loadAccountSession()
     authenticated.value = true
@@ -606,6 +651,8 @@ onMounted(async () => {
   }
   if (!authenticated.value) initializeGoogleSignIn()
 })
+
+onBeforeUnmount(() => window.removeEventListener('popstate', syncAdminTabFromUrl))
 </script>
 
 <template>
@@ -771,17 +818,19 @@ onMounted(async () => {
             <p v-if="contentDraft === null" class="admin-empty">Loading content…</p>
             <template v-else-if="isCollectionContent">
               <p v-if="!contentDraft?.length" class="admin-empty">No {{ activeContent }} yet. Add an item to get started.</p>
-              <article v-for="(item, index) in contentDraft" :key="item.id || index" class="admin-content-record">
-                <div class="admin-content-record__heading"><h3>{{ item.title || item.role || item.fullName || `${contentTabs.find((tab) => tab.id === activeContent)?.label} ${index + 1}` }}</h3><button class="admin-row-actions__delete" type="button" @click="removeContentItem(index)">Remove</button></div>
-                <div class="admin-content-fields">
-                  <label v-for="field in contentCollectionFields" :key="field.key" :class="{ 'admin-content-field--wide': field.type === 'textarea' || field.type === 'json' || field.type === 'list' }">
-                    {{ field.label }}
-                    <textarea v-if="field.type === 'textarea' || field.type === 'json' || field.type === 'list'" :value="contentFieldValue(item, field)" :rows="field.type === 'json' ? 5 : 3" :placeholder="field.type === 'list' ? 'Separate values with commas' : field.type === 'json' ? 'Enter valid JSON' : ''" @input="updateContentField(item, field, $event.target.value)"></textarea>
-                    <input v-else-if="field.type === 'boolean'" type="checkbox" :checked="item[field.key]" @change="item[field.key] = $event.target.checked" />
-                    <input v-else :type="field.type" :value="contentFieldValue(item, field)" @input="updateContentField(item, field, $event.target.value)" />
-                  </label>
-                </div>
-              </article>
+              <div v-else class="admin-content-record-list" tabindex="0" :aria-label="`${contentTabs.find((item) => item.id === activeContent)?.label} records`">
+                <article v-for="(item, index) in contentDraft" :key="item.id || index" class="admin-content-record">
+                  <div class="admin-content-record__heading"><h3>{{ item.title || item.role || item.fullName || `${contentTabs.find((tab) => tab.id === activeContent)?.label} ${index + 1}` }}</h3><button class="admin-row-actions__delete" type="button" @click="removeContentItem(index)">Remove</button></div>
+                  <div class="admin-content-fields">
+                    <label v-for="field in contentCollectionFields" :key="field.key" :class="{ 'admin-content-field--wide': field.type === 'textarea' || field.type === 'json' || field.type === 'list' }">
+                      {{ field.label }}
+                      <textarea v-if="field.type === 'textarea' || field.type === 'json' || field.type === 'list'" :value="contentFieldValue(item, field)" :rows="field.type === 'json' ? 5 : 3" :placeholder="field.type === 'list' ? 'Separate values with commas' : field.type === 'json' ? 'Enter valid JSON' : ''" @input="updateContentField(item, field, $event.target.value)"></textarea>
+                      <input v-else-if="field.type === 'boolean'" type="checkbox" :checked="item[field.key]" @change="item[field.key] = $event.target.checked" />
+                      <input v-else :type="field.type" :value="contentFieldValue(item, field)" @input="updateContentField(item, field, $event.target.value)" />
+                    </label>
+                  </div>
+                </article>
+              </div>
             </template>
             <div v-else-if="contentDraft !== null" class="admin-content-fields admin-content-fields--object">
               <label v-for="field in contentObjectFields" :key="field.key" :class="{ 'admin-content-field--wide': field.type === 'textarea' || field.type === 'json' || field.type === 'list' }">
@@ -805,7 +854,7 @@ onMounted(async () => {
               <label class="admin-checkbox"><input v-model="menuForm.isActive" type="checkbox" /> Active</label>
               <button class="admin-button admin-button--primary" type="submit" :disabled="busy">{{ busy ? 'Saving…' : editingMenuId ? 'Save menu item' : 'Create menu item' }}</button>
             </form>
-            <div class="admin-table-wrap">
+            <div class="admin-table-wrap" tabindex="0" aria-label="Menu items list">
               <table class="admin-table"><thead><tr><th>Label</th><th>Group</th><th>Role</th><th>Link</th><th>Order</th><th>Status</th><th>Actions</th></tr></thead>
                 <tbody><tr v-for="item in menuItems" :key="item.id"><td>{{ item.label }}<small>{{ item.menuKey }}</small></td><td>{{ item.menuGroup }}</td><td>{{ item.roleName }}</td><td class="admin-table__link">{{ item.href }}</td><td>{{ item.sortOrder }}</td><td>{{ item.isActive ? 'Active' : 'Hidden' }}</td><td class="admin-row-actions"><button @click="editMenu(item)">Edit</button><button @click="removeMenu(item)">Delete</button></td></tr></tbody>
               </table>
@@ -821,7 +870,7 @@ onMounted(async () => {
               <fieldset><legend>Permissions</legend><label v-for="permission in permissions" :key="permission.code" class="admin-permission"><input v-model="roleForm.permissionCodes" type="checkbox" :value="permission.code" /><span><strong>{{ permission.code }}</strong><small>{{ permission.description }}</small></span></label></fieldset>
               <button class="admin-button admin-button--primary" type="submit" :disabled="busy">{{ busy ? 'Saving…' : editingRoleId ? 'Save role' : 'Create role' }}</button>
             </form>
-            <div class="admin-table-wrap">
+            <div class="admin-table-wrap" tabindex="0" aria-label="Roles list">
               <table class="admin-table"><thead><tr><th>Role</th><th>Description</th><th>Permissions</th><th>Actions</th></tr></thead>
                 <tbody><tr v-for="role in roles" :key="role.id"><td>{{ role.name }}<small>ID {{ role.id }}{{ ['visitor', 'owner'].includes(role.name) ? ' Â· built in' : '' }}</small></td><td>{{ role.description }}</td><td class="admin-table__permissions">{{ role.permissionCodes.join(', ') || 'None' }}</td><td class="admin-row-actions"><button @click="editRole(role)">Edit</button><button :disabled="['visitor', 'owner'].includes(role.name)" @click="removeRole(role)">Delete</button></td></tr></tbody>
               </table>
@@ -841,7 +890,7 @@ onMounted(async () => {
               <button class="admin-button admin-button--primary" type="submit" :disabled="busy">{{ busy ? 'Creating account…' : 'Create user' }}</button>
             </form>
             <p class="admin-empty">Share temporary credentials with the employee through a secure channel. They sign in using the same Sign in page.</p>
-            <div class="admin-table-wrap">
+            <div class="admin-table-wrap" tabindex="0" aria-label="Users list">
               <table class="admin-table"><thead><tr><th>User</th><th>Email</th><th>Role</th><th>Status</th><th>Last sign-in</th></tr></thead>
                 <tbody><tr v-for="user in users" :key="user.id"><td>{{ user.username }}<small>ID {{ user.id }}</small></td><td>{{ user.email }}</td><td>{{ user.roleName }}</td><td>{{ user.isActive ? 'Active' : 'Disabled' }}{{ user.mustChangePassword ? ' · Change password required' : '' }}</td><td>{{ user.lastLoginAt ? formatDate(user.lastLoginAt) : 'Never' }}</td></tr></tbody>
               </table>
@@ -850,22 +899,26 @@ onMounted(async () => {
           </section>
 
           <section v-else-if="activeTab === 'inquiries'" class="admin-inquiry-columns">
-            <div class="admin-panel">
+            <div class="admin-panel admin-inquiry-list" tabindex="0" aria-label="Contact inquiries list">
               <div class="admin-panel__heading"><h2>Contact inquiries</h2><span>{{ submissions.contact.length }}</span></div>
               <article v-for="item in submissions.contact" :key="item.id" class="admin-inquiry-card">
                 <div><h3>{{ item.name }}</h3><time>{{ formatDate(item.createdAt) }}</time></div>
                 <a :href="`mailto:${item.email}`">{{ item.email }}</a>
                 <p>{{ item.message }}</p>
+                <div class="admin-inquiry-delivery"><span>Owner notification: {{ emailStatusLabel(item.ownerEmailStatus) }}</span><span>Visitor acknowledgement: {{ emailStatusLabel(item.visitorEmailStatus) }}</span></div>
+                <button v-if="item.ownerEmailStatus !== 'sent' || item.visitorEmailStatus !== 'sent'" class="admin-inquiry-retry" type="button" :disabled="retryingSubmissionId === item.id" @click="retryInquiryEmails(item, 'contact')">{{ retryingSubmissionId === item.id ? 'Retrying…' : 'Retry unsent email' }}</button>
               </article>
               <p v-if="!submissions.contact.length" class="admin-empty">No contact inquiries yet.</p>
             </div>
-            <div class="admin-panel">
+            <div class="admin-panel admin-inquiry-list" tabindex="0" aria-label="Meeting requests list">
               <div class="admin-panel__heading"><h2>Meeting requests</h2><span>{{ submissions.meetings.length }}</span></div>
               <article v-for="item in submissions.meetings" :key="item.id" class="admin-inquiry-card">
                 <div><h3>{{ item.name }}</h3><time>{{ formatDate(item.createdAt) }}</time></div>
                 <a :href="`mailto:${item.email}`">{{ item.email }}</a>
                 <p><strong>Preferred times:</strong> {{ typeof item.preferredTimes === 'string' ? item.preferredTimes : JSON.stringify(item.preferredTimes) }}</p>
                 <p v-if="item.message">{{ item.message }}</p>
+                <div class="admin-inquiry-delivery"><span>Owner notification: {{ emailStatusLabel(item.ownerEmailStatus) }}</span><span>Visitor acknowledgement: {{ emailStatusLabel(item.visitorEmailStatus) }}</span></div>
+                <button v-if="item.ownerEmailStatus !== 'sent' || item.visitorEmailStatus !== 'sent'" class="admin-inquiry-retry" type="button" :disabled="retryingSubmissionId === item.id" @click="retryInquiryEmails(item, 'meetings')">{{ retryingSubmissionId === item.id ? 'Retrying…' : 'Retry unsent email' }}</button>
               </article>
               <p v-if="!submissions.meetings.length" class="admin-empty">No meeting requests yet.</p>
             </div>
@@ -969,6 +1022,8 @@ h1 span { color: #ff72b6; }
 .admin-content-tabs button { padding: 8px 11px; border: 1px solid transparent; color: #a4a8b6; background: transparent; font-size: 10px; cursor: pointer; }
 .admin-content-tabs button.is-active { border-color: rgba(255,114,182,.35); color: #ff72b6; background: rgba(255,114,182,.05); }
 .admin-content-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.admin-content-record-list, .admin-inquiry-list, .admin-table-wrap, .admin-role-form fieldset { scrollbar-width: thin; scrollbar-color: rgba(255,114,182,.5) rgba(255,255,255,.035); overscroll-behavior: contain; }
+.admin-content-record-list { max-height: 56vh; overflow-y: auto; padding-right: 5px; }
 .admin-content-record { padding: 18px; margin-top: 14px; border: 1px solid rgba(225,229,255,.12); background: rgba(0,0,0,.1); }
 .admin-content-record__heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
 .admin-content-record__heading h3 { margin: 0; font-size: 13px; font-weight: 600; }
@@ -993,6 +1048,9 @@ textarea { min-height: 360px; resize: vertical; line-height: 1.7; }
 .admin-inquiry-card time { color: #777d8c; font: 9px 'DM Mono', monospace; }
 .admin-inquiry-card a { display: inline-block; margin-top: 6px; color: #ff72b6; font-size: 10px; }
 .admin-inquiry-card p, .admin-empty { color: #a4a8b6; font-size: 11px; line-height: 1.7; overflow-wrap: anywhere; }
+.admin-inquiry-delivery { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-top: 10px; color: #9298a8; font: 9px 'DM Mono', monospace; }
+.admin-inquiry-retry { margin-top: 8px; border: 1px solid rgba(255,114,182,.35); padding: 6px 9px; color: #ff9bc9; background: transparent; font: 9px 'DM Mono', monospace; cursor: pointer; }
+.admin-inquiry-retry:disabled { opacity: .55; cursor: wait; }
 .admin-empty { margin: 20px 0 4px; }
 .admin-crud-form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; gap: 12px; padding: 16px; margin-bottom: 24px; border: 1px solid rgba(225,229,255,.1); background: rgba(0,0,0,.13); }
 .admin-user-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -1001,14 +1059,18 @@ textarea { min-height: 360px; resize: vertical; line-height: 1.7; }
 .admin-crud-form select option { color: #eff1f7; background: #11131c; }
 .admin-crud-form .admin-checkbox { display: flex; align-items: center; gap: 8px; min-height: 38px; }
 .admin-role-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.admin-role-form fieldset { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 12px; border: 1px solid rgba(225,229,255,.15); }
+.admin-role-form fieldset { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; max-height: 260px; overflow-y: auto; padding: 12px; border: 1px solid rgba(225,229,255,.15); }
 .admin-role-form legend { padding: 0 6px; color: #a4a8b6; font-size: 10px; }
 .admin-permission { display: flex; align-items: flex-start; gap: 8px; color: #c5c8d2; }
 .admin-permission input, .admin-checkbox input { accent-color: #ff72b6; }
 .admin-permission strong, .admin-permission small { display: block; }
 .admin-permission strong { font: 9px 'DM Mono', monospace; }
 .admin-permission small { margin-top: 3px; color: #777d8c; font-size: 9px; line-height: 1.4; }
-.admin-table-wrap { max-width: 100%; overflow-x: auto; }
+.admin-table-wrap { max-width: 100%; max-height: 56vh; overflow: auto; }
+.admin-inquiry-list { max-height: 56vh; overflow-y: auto; }
+.admin-content-record-list::-webkit-scrollbar, .admin-inquiry-list::-webkit-scrollbar, .admin-table-wrap::-webkit-scrollbar, .admin-role-form fieldset::-webkit-scrollbar { width: 8px; height: 8px; }
+.admin-content-record-list::-webkit-scrollbar-track, .admin-inquiry-list::-webkit-scrollbar-track, .admin-table-wrap::-webkit-scrollbar-track, .admin-role-form fieldset::-webkit-scrollbar-track { background: rgba(255,255,255,.035); }
+.admin-content-record-list::-webkit-scrollbar-thumb, .admin-inquiry-list::-webkit-scrollbar-thumb, .admin-table-wrap::-webkit-scrollbar-thumb, .admin-role-form fieldset::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: 8px; background: rgba(255,114,182,.5); background-clip: padding-box; }
 .admin-table { width: 100%; border-collapse: collapse; text-align: left; font-size: 10px; }
 .admin-table th { padding: 10px; border-bottom: 1px solid rgba(225,229,255,.14); color: #777d8c; font: 8px 'DM Mono', monospace; letter-spacing: .07em; text-transform: uppercase; white-space: nowrap; }
 .admin-table td { max-width: 280px; padding: 12px 10px; border-bottom: 1px solid rgba(225,229,255,.08); color: #c5c8d2; vertical-align: top; }

@@ -11,6 +11,7 @@ import { assignVisitorRole } from '../middleware/assignVisitorRole.js'
 import { requirePermission } from '../middleware/requirePermission.js'
 import { requireUserSession } from '../middleware/requireUserSession.js'
 import { limitSignupAttempts } from '../middleware/signupRateLimit.js'
+import { limitPublicSubmissions } from '../middleware/submissionRateLimit.js'
 
 const router = Router()
 
@@ -34,8 +35,8 @@ router.get('/projects/:id', assignVisitorRole, contentController.getProjectById)
 router.get('/services', assignVisitorRole, contentController.getServices)
 router.get('/resume', assignVisitorRole, contentController.getResume)
 router.get('/menus', menuController.getPublicPrimaryMenus)
-router.post('/contact', assignVisitorRole, submissionController.createContact)
-router.post('/meeting-requests', assignVisitorRole, submissionController.createMeetingRequest)
+router.post('/contact', limitPublicSubmissions, assignVisitorRole, submissionController.createContact)
+router.post('/meeting-requests', limitPublicSubmissions, assignVisitorRole, submissionController.createMeetingRequest)
 router.post('/visits', assignVisitorRole, visitorController.recordVisitor)
 router.get('/visits/count', assignVisitorRole, visitorController.getVisitorCount)
 
@@ -44,6 +45,7 @@ router.get('/admin/session', requirePermission('content:manage'), (request, resp
   response.json({ role: request.role })
 })
 router.get('/admin/submissions/:type', requirePermission('submissions:read'), submissionController.getAdminSubmissions)
+router.post('/admin/submissions/:type/:id/retry-email', requirePermission('submissions:read'), submissionController.retryAdminSubmissionEmails)
 router.get('/admin/content/:type', requirePermission('content:manage'), contentController.getAdminContent)
 router.post('/admin/content/:type', requirePermission('content:manage'), contentController.updateAdminContent)
 
