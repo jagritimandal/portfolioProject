@@ -5,6 +5,7 @@ import CursorFx from './components/CursorFx.vue'
 import OrbitalHero from './components/OrbitalHero.vue'
 import ThemeToggle from './components/ThemeToggle.vue'
 import TechnologyUniverse from './components/TechnologyUniverse.vue'
+import VisitorDashboard from './components/VisitorDashboard.vue'
 import { loadPortfolioContent } from './services/portfolioContent.js'
 import { loadVisitorCount } from './services/visitorCounter.js'
 
@@ -24,6 +25,7 @@ const dailySubmissionCount = ref(readDailySubmissionCount())
 const contactForm = ref({ name: '', email: '', message: '' })
 const meetingForm = ref({ name: '', email: '', preferredDate: '', preferredTimeSlot: '', customPreferredTime: '', message: '' })
 const isAdminRoute = /^\/(?:admin|signin|login)(?:\/|$)/i.test(window.location.pathname)
+const isVisitorRoute = /^\/visitor(?:\/|$)/i.test(window.location.pathname)
 const pageDefinitions = [
   { id: 'home', label: 'Home' },
   { id: 'about', label: 'About' },
@@ -261,7 +263,7 @@ async function refreshPortfolioContent() {
 }
 
 onMounted(async () => {
-  if (isAdminRoute) return
+  if (isAdminRoute || isVisitorRoute) return
   dailySubmissionCount.value = readDailySubmissionCount()
   dailyCountTimer = window.setInterval(() => {
     dailySubmissionCount.value = readDailySubmissionCount()
@@ -285,6 +287,7 @@ onBeforeUnmount(() => {
 <template>
   <CursorFx />
   <AdminDashboard v-if="isAdminRoute" />
+  <VisitorDashboard v-else-if="isVisitorRoute" />
   <main v-else-if="!contentLoaded || contentError" class="site-content-status" aria-live="polite">
     <p v-if="contentError">Portfolio content could not be loaded.</p>
     <p v-else>Loading portfolio…</p>

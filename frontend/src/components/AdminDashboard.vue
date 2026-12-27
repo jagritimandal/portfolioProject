@@ -327,6 +327,14 @@ async function loadAccountSession() {
   return session
 }
 
+function redirectVisitorToDashboard() {
+  if (accountRole.value === 'visitor' && window.location.pathname !== '/visitor') {
+    window.location.replace('/visitor')
+    return true
+  }
+  return false
+}
+
 async function createVisitorAccount() {
   busy.value = true
   errorMessage.value = ''
@@ -518,7 +526,7 @@ async function signIn() {
     mustChangePassword.value = session.mustChangePassword
     await loadAccountSession()
     password.value = ''
-    if (!mustChangePassword.value) await initializeWorkspace()
+    if (!mustChangePassword.value && !redirectVisitorToDashboard()) await initializeWorkspace()
   } catch (error) {
     authenticated.value = false
     errorMessage.value = error.message
@@ -542,7 +550,7 @@ async function signInWithGoogle(credentialResponse) {
     authenticated.value = true
     mustChangePassword.value = session.mustChangePassword
     await loadAccountSession()
-    if (!mustChangePassword.value) await initializeWorkspace()
+    if (!mustChangePassword.value && !redirectVisitorToDashboard()) await initializeWorkspace()
   } catch (error) {
     errorMessage.value = error.message
   } finally {
@@ -645,7 +653,7 @@ onMounted(async () => {
   try {
     await loadAccountSession()
     authenticated.value = true
-    if (!mustChangePassword.value) await initializeWorkspace()
+    if (!mustChangePassword.value && !redirectVisitorToDashboard()) await initializeWorkspace()
   } catch {
     authenticated.value = false
   }
