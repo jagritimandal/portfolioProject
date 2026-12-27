@@ -20,6 +20,7 @@ export const apiCatalog = [
   ['GET', '/api/visits/count'],
   ['GET', '/api/admin/session'],
   ['GET', '/api/admin/submissions/:type'],
+  ['POST', '/api/admin/submissions/:type/:id/retry-email'],
   ['GET', '/api/admin/content/:type'],
   ['POST', '/api/admin/content/:type'],
   ['GET', '/api/admin/menus'],

@@ -160,6 +160,10 @@ export async function initializeDatabase() {
       message TEXT NULL,
       preferred_times JSON NULL,
       created_at CHAR(24) NOT NULL,
+      owner_email_status ENUM('pending', 'sent', 'failed', 'skipped') NOT NULL DEFAULT 'skipped',
+      visitor_email_status ENUM('pending', 'sent', 'failed', 'skipped') NOT NULL DEFAULT 'skipped',
+      owner_email_error VARCHAR(500) NULL,
+      visitor_email_error VARCHAR(500) NULL,
       INDEX submissions_type_created_at (type, created_at)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
   `)

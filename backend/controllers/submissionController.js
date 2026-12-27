@@ -1,4 +1,4 @@
-import { listSubmissions, submitContact, submitMeetingRequest } from '../services/submissionService.js'
+import { listSubmissions, retrySubmissionEmails, submitContact, submitMeetingRequest } from '../services/submissionService.js'
 
 export async function createContact(request, response) {
   const inquiry = await submitContact(request.body)
@@ -12,4 +12,8 @@ export async function createMeetingRequest(request, response) {
 
 export async function getAdminSubmissions(request, response) {
   response.json(await listSubmissions(request.params.type))
+}
+
+export async function retryAdminSubmissionEmails(request, response) {
+  response.json(await retrySubmissionEmails(request.params.id, request.params.type))
 }

@@ -7,10 +7,12 @@ import * as roleController from '../controllers/roleController.js'
 import * as submissionController from '../controllers/submissionController.js'
 import * as visitorController from '../controllers/visitorController.js'
 import * as userController from '../controllers/userController.js'
+import * as securityController from '../controllers/securityController.js'
 import { assignVisitorRole } from '../middleware/assignVisitorRole.js'
 import { requirePermission } from '../middleware/requirePermission.js'
 import { requireUserSession } from '../middleware/requireUserSession.js'
 import { limitSignupAttempts } from '../middleware/signupRateLimit.js'
+import { limitPublicSubmissions } from '../middleware/submissionRateLimit.js'
 
 const router = Router()
 
@@ -34,8 +36,8 @@ router.get('/projects/:id', assignVisitorRole, contentController.getProjectById)
 router.get('/services', assignVisitorRole, contentController.getServices)
 router.get('/resume', assignVisitorRole, contentController.getResume)
 router.get('/menus', menuController.getPublicPrimaryMenus)
-router.post('/contact', assignVisitorRole, submissionController.createContact)
-router.post('/meeting-requests', assignVisitorRole, submissionController.createMeetingRequest)
+router.post('/contact', limitPublicSubmissions, assignVisitorRole, submissionController.createContact)
+router.post('/meeting-requests', limitPublicSubmissions, assignVisitorRole, submissionController.createMeetingRequest)
 router.post('/visits', assignVisitorRole, visitorController.recordVisitor)
 router.get('/visits/count', assignVisitorRole, visitorController.getVisitorCount)
 
@@ -44,6 +46,7 @@ router.get('/admin/session', requirePermission('content:manage'), (request, resp
   response.json({ role: request.role })
 })
 router.get('/admin/submissions/:type', requirePermission('submissions:read'), submissionController.getAdminSubmissions)
+router.post('/admin/submissions/:type/:id/retry-email', requirePermission('submissions:read'), submissionController.retryAdminSubmissionEmails)
 router.get('/admin/content/:type', requirePermission('content:manage'), contentController.getAdminContent)
 router.post('/admin/content/:type', requirePermission('content:manage'), contentController.updateAdminContent)
 
@@ -63,5 +66,14 @@ router.post('/admin/roles/:id/delete', requirePermission('roles:manage'), roleCo
 router.get('/admin/users/assignable-roles', requirePermission('users:manage'), userController.getAssignableRoles)
 router.get('/admin/users', requirePermission('users:manage'), userController.getUsers)
 router.post('/admin/users', requirePermission('users:manage'), userController.createUser)
+
+// Project security management: risk register, incident tracking, and audit trail.
+router.get('/admin/security/risks', requirePermission('security:manage'), securityController.getRisks)
+router.post('/admin/security/risks', requirePermission('security:manage'), securityController.addRisk)
+router.post('/admin/security/risks/:id/update', requirePermission('security:manage'), securityController.editRisk)
+router.get('/admin/security/incidents', requirePermission('security:manage'), securityController.getIncidents)
+router.post('/admin/security/incidents', requirePermission('security:manage'), securityController.addIncident)
+router.post('/admin/security/incidents/:id/update', requirePermission('security:manage'), securityController.editIncident)
+router.get('/admin/security/audit', requirePermission('security:manage'), securityController.getAuditEvents)
 
 export default router

@@ -5,6 +5,7 @@ import CursorFx from './components/CursorFx.vue'
 import OrbitalHero from './components/OrbitalHero.vue'
 import ThemeToggle from './components/ThemeToggle.vue'
 import TechnologyUniverse from './components/TechnologyUniverse.vue'
+import VisitorDashboard from './components/VisitorDashboard.vue'
 import { loadPortfolioContent } from './services/portfolioContent.js'
 import { loadVisitorCount } from './services/visitorCounter.js'
 
@@ -15,7 +16,16 @@ const visitorCount = ref(null)
 const portfolio = ref({ profile: {}, skills: [], experience: [], projects: [], services: [], resume: null })
 const contentLoaded = ref(false)
 const contentError = ref(false)
-const isAdminRoute = ['/admin', '/admin/', '/signin', '/signin/', '/login', '/login/'].includes(window.location.pathname)
+const activeContactMode = ref('message')
+const contactBusy = ref(false)
+const contactNotice = ref('')
+const contactError = ref('')
+const dailySubmissionLimit = 5
+const dailySubmissionCount = ref(readDailySubmissionCount())
+const contactForm = ref({ name: '', email: '', message: '' })
+const meetingForm = ref({ name: '', email: '', preferredDate: '', preferredTimeSlot: '', customPreferredTime: '', message: '' })
+const isAdminRoute = /^\/(?:admin|signin|login)(?:\/|$)/i.test(window.location.pathname)
+const isVisitorRoute = /^\/visitor(?:\/|$)/i.test(window.location.pathname)
 const pageDefinitions = [
   { id: 'home', label: 'Home' },
   { id: 'about', label: 'About' },
@@ -27,8 +37,11 @@ const pageDefinitions = [
 ]
 const pageAliases = { project: 'projects', service: 'services' }
 function menuPageId(href) {
-  if (typeof href !== 'string' || !href.startsWith('#')) return null
-  const id = href.slice(1).toLowerCase()
+  if (typeof href !== 'string') return null
+  let id
+  if (href.startsWith('#')) id = href.slice(1).toLowerCase()
+  else if (href.startsWith('/') && !href.startsWith('//')) id = href.split(/[?#]/, 1)[0].replace(/^\/+|\/+$/g, '').toLowerCase()
+  else return null
   const pageId = pageAliases[id] || id
   return pageDefinitions.some((page) => page.id === pageId) ? pageId : null
 }
@@ -43,17 +56,114 @@ const experience = computed(() => portfolio.value.experience || [])
 const projects = computed(() => portfolio.value.projects || [])
 const services = computed(() => portfolio.value.services || [])
 const resume = computed(() => portfolio.value.resume || {})
+const todayDate = computed(() => {
+  const date = new Date()
+  date.setMinutes(date.getMinutes() - date.getTimezoneOffset())
+  return date.toISOString().slice(0, 10)
+})
+const suggestedMeetingTimes = [
+  '10:00', '10:30', '11:00', '11:30', '12:00',
+  '14:00', '14:30', '15:00', '15:30', '16:00', '16:30', '17:00',
+]
+const meetingTimeZone = 'Asia/Kolkata'
+const linkedinHref = computed(() => {
+  try {
+    const url = new URL(profile.value.linkedinUrl)
+    return url.protocol === 'https:' && ['linkedin.com', 'www.linkedin.com'].includes(url.hostname) ? url.href : ''
+  } catch {
+    return ''
+  }
+})
+const whatsappHref = computed(() => {
+  const phone = String(profile.value.whatsappNumber || '').replace(/\D/g, '')
+  return phone ? `https://wa.me/${phone}` : ''
+})
 let swipeStart = null
+let dailyCountTimer = null
+
+function indiaDateKey() {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(new Date())
+  const values = Object.fromEntries(parts.filter((part) => part.type !== 'literal').map(({ type, value }) => [type, value]))
+  return `${values.year}-${values.month}-${values.day}`
+}
+
+function readDailySubmissionCount() {
+  try {
+    const saved = JSON.parse(localStorage.getItem('portfolio:daily-contact-limit') || '{}')
+    return saved.date === indiaDateKey() ? Math.min(dailySubmissionLimit, Math.max(0, Number(saved.count) || 0)) : 0
+  } catch {
+    return 0
+  }
+}
+
+function saveDailySubmissionCount(count) {
+  dailySubmissionCount.value = Math.min(dailySubmissionLimit, count)
+  try {
+    localStorage.setItem('portfolio:daily-contact-limit', JSON.stringify({ date: indiaDateKey(), count: dailySubmissionCount.value }))
+  } catch {
+    // The server-side limit still applies when browser storage is unavailable.
+  }
+}
+
+async function submitContactRequest(type) {
+  dailySubmissionCount.value = readDailySubmissionCount()
+  if (dailySubmissionCount.value >= dailySubmissionLimit) {
+    contactError.value = 'You have reached today’s limit of five contact or meeting requests.'
+    return
+  }
+  contactBusy.value = true
+  contactError.value = ''
+  contactNotice.value = ''
+  const form = type === 'meetings' ? meetingForm : contactForm
+  try {
+    const body = type === 'meetings'
+      ? {
+          name: form.value.name,
+          email: form.value.email,
+          preferredTimes: `${form.value.preferredDate} at ${form.value.preferredTimeSlot === 'other' ? form.value.customPreferredTime : form.value.preferredTimeSlot} (${meetingTimeZone})`,
+          message: form.value.message,
+        }
+      : form.value
+    const response = await fetch(type === 'meetings' ? '/api/meeting-requests' : '/api/contact', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+    const result = await response.json().catch(() => ({}))
+    if (!response.ok) throw new Error(result.error || 'Your request could not be sent. Please try again.')
+    contactNotice.value = type === 'meetings'
+      ? 'Your meeting request was received. I’ll reply by email to arrange a time.'
+      : 'Your message was received. I’ll get back to you by email.'
+    saveDailySubmissionCount(dailySubmissionCount.value + 1)
+    form.value = type === 'meetings'
+      ? { name: '', email: '', preferredDate: '', preferredTimeSlot: '', customPreferredTime: '', message: '' }
+      : { name: '', email: '', message: '' }
+  } catch (error) {
+    contactError.value = error.message
+  } finally {
+    contactBusy.value = false
+  }
+}
+
+function formatMeetingTime(time) {
+  const [hourValue, minute] = time.split(':')
+  const hour = Number(hourValue)
+  const period = hour >= 12 ? 'PM' : 'AM'
+  return `${hour % 12 || 12}:${minute} ${period}`
+}
 
 function goToSlide(index, addHistory = true) {
   if (index < 0 || index >= slides.value.length) return
   activeSlide.value = index
   menuOpen.value = false
   nextTick(() => document.getElementById(slides.value[index]?.id)?.focus({ preventScroll: true }))
-  const hash = `#${slides.value[index].id}`
-  if (window.location.hash !== hash) {
-    if (addHistory) window.history.pushState({ slide: slides.value[index].id }, '', hash)
-    else window.history.replaceState({ slide: slides.value[index].id }, '', hash)
+  const pageId = slides.value[index].id
+  const destination = '/'
+  if (`${window.location.pathname}${window.location.hash}` !== destination || window.history.state?.slide !== pageId) {
+    if (addHistory) window.history.pushState({ slide: pageId }, '', destination)
+    else window.history.replaceState({ slide: pageId }, '', destination)
   }
 }
 
@@ -75,17 +185,22 @@ function goToMenuItem(event, item) {
 }
 
 function syncSlideFromHash() {
-  const pageId = menuPageId(window.location.hash)
+  const path = window.location.pathname.replace(/^\/+|\/+$/g, '').toLowerCase()
+  const pathPageId = path ? menuPageId(`/${path}`) : null
+  const hasExplicitRoute = Boolean(window.location.hash || path)
+  const statePageId = !hasExplicitRoute && typeof window.history.state?.slide === 'string' ? window.history.state.slide : null
+  const pageId = menuPageId(window.location.hash) || pathPageId || statePageId
   const index = pageId ? slideIndex(pageId) : -1
   if (index >= 0) {
     activeSlide.value = index
-    if (window.location.hash !== `#${pageId}`) {
-      window.history.replaceState({ slide: pageId }, '', `#${pageId}`)
+    const destination = '/'
+    if (`${window.location.pathname}${window.location.hash}` !== destination) {
+      window.history.replaceState({ slide: pageId }, '', destination)
     }
     return
   }
   activeSlide.value = 0
-  if (window.location.hash && window.location.hash !== '#home') {
+  if (window.location.pathname !== '/' || (window.location.hash && window.location.hash !== '#home')) {
     window.history.replaceState({ slide: 'home' }, '', '#home')
   }
 }
@@ -148,15 +263,22 @@ async function refreshPortfolioContent() {
 }
 
 onMounted(async () => {
-  if (isAdminRoute) return
+  if (isAdminRoute || isVisitorRoute) return
+  dailySubmissionCount.value = readDailySubmissionCount()
+  dailyCountTimer = window.setInterval(() => {
+    dailySubmissionCount.value = readDailySubmissionCount()
+  }, 60_000)
   window.addEventListener('keydown', handleSlideKeydown)
+  window.addEventListener('hashchange', syncSlideFromHash)
   window.addEventListener('popstate', syncSlideFromHash)
   refreshPortfolioContent()
   loadVisitorCount().then((count) => { visitorCount.value = count }).catch(() => { visitorCount.value = null })
 })
 
 onBeforeUnmount(() => {
+  if (dailyCountTimer !== null) window.clearInterval(dailyCountTimer)
   window.removeEventListener('keydown', handleSlideKeydown)
+  window.removeEventListener('hashchange', syncSlideFromHash)
   window.removeEventListener('popstate', syncSlideFromHash)
 })
 
@@ -165,6 +287,7 @@ onBeforeUnmount(() => {
 <template>
   <CursorFx />
   <AdminDashboard v-if="isAdminRoute" />
+  <VisitorDashboard v-else-if="isVisitorRoute" />
   <main v-else-if="!contentLoaded || contentError" class="site-content-status" aria-live="polite">
     <p v-if="contentError">Portfolio content could not be loaded.</p>
     <p v-else>Loading portfolio…</p>
@@ -352,15 +475,47 @@ onBeforeUnmount(() => {
 
       <section v-else-if="slide.id === 'contact'" id="contact" tabindex="-1" class="contact section-wrap section-block">
         <div class="contact-panel">
-          <div>
+          <div class="contact-panel__intro">
             <p class="eyebrow">{{ profile.contactEyebrow }}</p>
             <h2>{{ profile.contactHeading }}<br /><span>{{ profile.contactHeadingAccent }}</span></h2>
+            <p class="contact-panel__description">{{ profile.contactDescription }}</p>
+            <div class="contact-direct-links" aria-label="Other ways to contact me">
+              <a v-if="profile.contactEmail" :href="`mailto:${profile.contactEmail}`">Email directly <span aria-hidden="true">↗</span></a>
+              <a v-if="linkedinHref" :href="linkedinHref" target="_blank" rel="noopener noreferrer">LinkedIn <span aria-hidden="true">↗</span></a>
+              <a v-if="whatsappHref" :href="whatsappHref" target="_blank" rel="noopener noreferrer">WhatsApp <span aria-hidden="true">↗</span></a>
+            </div>
           </div>
-          <div class="contact-panel__action">
-            <p>{{ profile.contactDescription }}</p>
-            <a class="button button--light" :href="`mailto:${profile.contactEmail}`">
-              {{ profile.contactActionLabel }} <span aria-hidden="true">↗</span>
-            </a>
+          <div class="contact-form-card">
+            <div class="contact-mode-switch" role="tablist" aria-label="Choose how to contact Jagriti">
+              <button type="button" role="tab" :aria-selected="activeContactMode === 'message'" :class="{ 'is-active': activeContactMode === 'message' }" @click="activeContactMode = 'message'; contactNotice = ''; contactError = ''">Send a message</button>
+              <button type="button" role="tab" :aria-selected="activeContactMode === 'meeting'" :class="{ 'is-active': activeContactMode === 'meeting' }" @click="activeContactMode = 'meeting'; contactNotice = ''; contactError = ''">Request a meeting</button>
+            </div>
+            <p class="contact-form__limit">{{ dailySubmissionLimit - dailySubmissionCount }} of {{ dailySubmissionLimit }} contact or meeting requests left today (IST).</p>
+            <form v-if="activeContactMode === 'message'" class="contact-form" @submit.prevent="submitContactRequest('contact')">
+              <label>Name<input v-model="contactForm.name" type="text" maxlength="200" autocomplete="name" required /></label>
+              <label>Email<input v-model="contactForm.email" type="email" maxlength="320" autocomplete="email" required /></label>
+              <label>Message<textarea v-model="contactForm.message" rows="4" maxlength="5000" required></textarea></label>
+              <button class="button button--light" type="submit" :disabled="contactBusy || dailySubmissionCount >= dailySubmissionLimit">{{ contactBusy ? 'Sending…' : 'Send message' }} <span aria-hidden="true">↗</span></button>
+            </form>
+            <form v-else class="contact-form" @submit.prevent="submitContactRequest('meetings')">
+              <label>Name<input v-model="meetingForm.name" type="text" maxlength="200" autocomplete="name" required /></label>
+              <label>Email<input v-model="meetingForm.email" type="email" maxlength="320" autocomplete="email" required /></label>
+              <div class="contact-form__datetime">
+                <label>Preferred date<input v-model="meetingForm.preferredDate" type="date" :min="todayDate" required /></label>
+                <label>Suggested time (IST)<select v-model="meetingForm.preferredTimeSlot" class="contact-form__time-select" required>
+                  <option value="" disabled>Select a time</option>
+                  <option v-for="time in suggestedMeetingTimes" :key="time" :value="time">{{ formatMeetingTime(time) }} IST</option>
+                  <option value="other">Other time…</option>
+                </select></label>
+              </div>
+              <label v-if="meetingForm.preferredTimeSlot === 'other'">Choose time (IST)<input v-model="meetingForm.customPreferredTime" type="time" lang="en-US" step="900" required />
+                <small class="contact-form__time-hint">Use the clock picker. <template v-if="meetingForm.customPreferredTime">Selected: {{ formatMeetingTime(meetingForm.customPreferredTime) }} IST.</template></small>
+              </label>
+              <label>Message (optional)<textarea v-model="meetingForm.message" rows="3" maxlength="5000"></textarea></label>
+              <button class="button button--light" type="submit" :disabled="contactBusy || dailySubmissionCount >= dailySubmissionLimit">{{ contactBusy ? 'Sending…' : 'Request a meeting' }} <span aria-hidden="true">↗</span></button>
+            </form>
+            <p v-if="contactError" class="contact-form__feedback is-error" role="alert">{{ contactError }}</p>
+            <p v-if="contactNotice" class="contact-form__feedback" role="status">{{ contactNotice }}</p>
           </div>
           <div class="contact-panel__orbit" aria-hidden="true"></div>
         </div>
