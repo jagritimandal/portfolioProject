@@ -7,6 +7,7 @@ import * as roleController from '../controllers/roleController.js'
 import * as submissionController from '../controllers/submissionController.js'
 import * as visitorController from '../controllers/visitorController.js'
 import * as userController from '../controllers/userController.js'
+import * as securityController from '../controllers/securityController.js'
 import { assignVisitorRole } from '../middleware/assignVisitorRole.js'
 import { requirePermission } from '../middleware/requirePermission.js'
 import { requireUserSession } from '../middleware/requireUserSession.js'
@@ -65,5 +66,14 @@ router.post('/admin/roles/:id/delete', requirePermission('roles:manage'), roleCo
 router.get('/admin/users/assignable-roles', requirePermission('users:manage'), userController.getAssignableRoles)
 router.get('/admin/users', requirePermission('users:manage'), userController.getUsers)
 router.post('/admin/users', requirePermission('users:manage'), userController.createUser)
+
+// Project security management: risk register, incident tracking, and audit trail.
+router.get('/admin/security/risks', requirePermission('security:manage'), securityController.getRisks)
+router.post('/admin/security/risks', requirePermission('security:manage'), securityController.addRisk)
+router.post('/admin/security/risks/:id/update', requirePermission('security:manage'), securityController.editRisk)
+router.get('/admin/security/incidents', requirePermission('security:manage'), securityController.getIncidents)
+router.post('/admin/security/incidents', requirePermission('security:manage'), securityController.addIncident)
+router.post('/admin/security/incidents/:id/update', requirePermission('security:manage'), securityController.editIncident)
+router.get('/admin/security/audit', requirePermission('security:manage'), securityController.getAuditEvents)
 
 export default router

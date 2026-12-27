@@ -60,6 +60,13 @@ The contact section uses the contact form as its primary action, a meeting reque
 | GET | `/api/admin/users` | `users:manage` | List team accounts without password data |
 | GET | `/api/admin/users/assignable-roles` | `users:manage` | List non-owner roles within the current account's permission set |
 | POST | `/api/admin/users` | `users:manage` | Create `{ username, email, password, roleId }`; account must change its temporary password at sign-in |
+| GET | `/api/admin/security/risks` | `security:manage` | List project security risks and treatment plans |
+| POST | `/api/admin/security/risks` | `security:manage` | Record a risk with likelihood and impact on a 1–5 scale |
+| POST | `/api/admin/security/risks/:id/update` | `security:manage` | Update risk fields or workflow status |
+| GET | `/api/admin/security/incidents` | `security:manage` | List incidents and response status |
+| POST | `/api/admin/security/incidents` | `security:manage` | Log an incident and severity |
+| POST | `/api/admin/security/incidents/:id/update` | `security:manage` | Update incident status; resolving stamps the resolution time |
+| GET | `/api/admin/security/audit` | `security:manage` | Read the newest 100 security management audit events |
 
 ## Current limitation
 

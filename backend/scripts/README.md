@@ -14,3 +14,4 @@
 - Migration `012_submission_email_delivery_status.sql` stores owner notification and visitor acknowledgement delivery status for contact and meeting submissions. Existing databases must apply this migration before running the updated backend.
 - Migration `013_contact_channels.sql` adds optional LinkedIn and WhatsApp contact fields to the profile JSON. Set these values in the owner dashboard; empty values hide the corresponding public links.
 - Migration `014_restrict_experience_menu.sql` deactivates the Experience item for the visitor role. The public menu omits it and direct Experience URLs return to Home.
+- Migration `015_security_management.sql` adds the `security:manage` permission and the risk register, incident response, and append-only management audit tables. Apply it before using the Security workspace. The owner receives the permission; delegate it only to trusted security administrators.

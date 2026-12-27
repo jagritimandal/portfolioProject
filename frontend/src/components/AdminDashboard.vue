@@ -31,6 +31,11 @@ const roles = ref([])
 const permissions = ref([])
 const menuItems = ref([])
 const users = ref([])
+const securityRisks = ref([])
+const securityIncidents = ref([])
+const securityAudit = ref([])
+const riskForm = ref({ title: '', description: '', asset: '', likelihood: 3, impact: 3, status: 'open', owner: '', treatment: '', reviewDueAt: '' })
+const incidentForm = ref({ title: '', summary: '', severity: 'medium', status: 'open' })
 const assignableRoles = ref([])
 const editingRoleId = ref(null)
 const editingMenuId = ref(null)
@@ -156,6 +161,7 @@ const dashboardTabs = [
   { id: 'roles', label: 'Roles', permission: 'roles:manage' },
   { id: 'users', label: 'Users', permission: 'users:manage' },
   { id: 'inquiries', label: 'Inquiries', permission: 'submissions:read' },
+  { id: 'security', label: 'Security', permission: 'security:manage' },
 ]
 const availableTabs = computed(() => dashboardTabs.filter((tab) => accountPermissions.value.includes(tab.permission)))
 const activeTabLabel = computed(() => dashboardTabs.find((tab) => tab.id === activeTab.value)?.label || 'Access')
@@ -260,6 +266,50 @@ async function loadUserData() {
   }
 }
 
+async function loadSecurityData() {
+  errorMessage.value = ''
+  try {
+    const [riskData, incidentData, auditData] = await Promise.all([
+      apiRequest('/api/admin/security/risks'),
+      apiRequest('/api/admin/security/incidents'),
+      apiRequest('/api/admin/security/audit'),
+    ])
+    securityRisks.value = riskData
+    securityIncidents.value = incidentData
+    securityAudit.value = auditData
+  } catch (error) { errorMessage.value = error.message }
+}
+
+async function saveSecurityRisk() {
+  busy.value = true
+  try {
+    await apiRequest('/api/admin/security/risks', { method: 'POST', body: JSON.stringify(riskForm.value) })
+    riskForm.value = { title: '', description: '', asset: '', likelihood: 3, impact: 3, status: 'open', owner: '', treatment: '', reviewDueAt: '' }
+    notice.value = 'Risk recorded and audit event created.'
+    await loadSecurityData()
+  } catch (error) { errorMessage.value = error.message } finally { busy.value = false }
+}
+
+async function saveSecurityIncident() {
+  busy.value = true
+  try {
+    await apiRequest('/api/admin/security/incidents', { method: 'POST', body: JSON.stringify(incidentForm.value) })
+    incidentForm.value = { title: '', summary: '', severity: 'medium', status: 'open' }
+    notice.value = 'Incident recorded and audit event created.'
+    await loadSecurityData()
+  } catch (error) { errorMessage.value = error.message } finally { busy.value = false }
+}
+
+async function updateSecurityRecord(kind, item, status) {
+  const route = kind === 'risk' ? 'risks' : 'incidents'
+  const payload = kind === 'risk' ? { ...item, status } : { ...item, status }
+  try {
+    await apiRequest(`/api/admin/security/${route}/${item.id}/update`, { method: 'POST', body: JSON.stringify(payload) })
+    notice.value = `${kind === 'risk' ? 'Risk' : 'Incident'} status updated.`
+    await loadSecurityData()
+  } catch (error) { errorMessage.value = error.message }
+}
+
 async function saveUser() {
   busy.value = true
   errorMessage.value = ''
@@ -284,6 +334,7 @@ async function loadActiveTabData() {
   if (activeTab.value === 'content') return loadContent()
   if (activeTab.value === 'menus' || activeTab.value === 'roles') return loadAccessData()
   if (activeTab.value === 'users') return loadUserData()
+  if (activeTab.value === 'security') return loadSecurityData()
 }
 
 async function initializeWorkspace() {
@@ -904,6 +955,33 @@ onBeforeUnmount(() => window.removeEventListener('popstate', syncAdminTabFromUrl
               </table>
               <p v-if="!users.length" class="admin-empty">No team accounts yet.</p>
             </div>
+          </section>
+
+          <section v-else-if="activeTab === 'security'" class="admin-security-workspace">
+            <div class="admin-stat-grid">
+              <article class="admin-stat-card"><span>OPEN RISKS</span><strong>{{ securityRisks.filter((item) => item.status === 'open').length }}</strong><small>Score = likelihood × impact</small></article>
+              <article class="admin-stat-card"><span>HIGH / CRITICAL INCIDENTS</span><strong>{{ securityIncidents.filter((item) => ['high', 'critical'].includes(item.severity) && item.status !== 'resolved').length }}</strong><small>Unresolved response items</small></article>
+              <article class="admin-stat-card"><span>AUDIT EVENTS</span><strong>{{ securityAudit.length }}</strong><small>Latest 100 management actions</small></article>
+            </div>
+            <section class="admin-panel">
+              <div class="admin-editor-heading"><div><h2>Risk register</h2><p>Rate likelihood and impact from 1 (low) to 5 (high), then document treatment and review ownership.</p></div></div>
+              <form class="admin-crud-form admin-security-form" @submit.prevent="saveSecurityRisk">
+                <label>Risk title<input v-model="riskForm.title" maxlength="160" required /></label><label>Asset<input v-model="riskForm.asset" maxlength="160" required /></label>
+                <label>Likelihood (1–5)<input v-model.number="riskForm.likelihood" type="number" min="1" max="5" required /></label><label>Impact (1–5)<input v-model.number="riskForm.impact" type="number" min="1" max="5" required /></label>
+                <label>Owner<input v-model="riskForm.owner" maxlength="120" /></label><label>Review due<input v-model="riskForm.reviewDueAt" type="date" /></label>
+                <label>Description<textarea v-model="riskForm.description" maxlength="4000" rows="3" required></textarea></label><label>Treatment<textarea v-model="riskForm.treatment" maxlength="4000" rows="3" required></textarea></label>
+                <button class="admin-button admin-button--primary" :disabled="busy">Record risk</button>
+              </form>
+              <div class="admin-table-wrap" tabindex="0"><table class="admin-table"><thead><tr><th>Risk / asset</th><th>Score</th><th>Owner / review</th><th>Status</th><th>Treatment</th></tr></thead><tbody>
+                <tr v-for="item in securityRisks" :key="item.id"><td>{{ item.title }}<small>{{ item.asset }} · {{ item.description }}</small></td><td>{{ item.likelihood * item.impact }} ({{ item.likelihood }} × {{ item.impact }})</td><td>{{ item.owner || 'Unassigned' }}<small>{{ item.reviewDueAt ? formatDate(item.reviewDueAt) : 'No review date' }}</small></td><td><select :value="item.status" aria-label="Risk status" @change="updateSecurityRecord('risk', item, $event.target.value)"><option>open</option><option>mitigating</option><option>accepted</option><option>closed</option></select></td><td>{{ item.treatment }}</td></tr>
+              </tbody></table><p v-if="!securityRisks.length" class="admin-empty">No risks have been recorded.</p></div>
+            </section>
+            <section class="admin-panel">
+              <div class="admin-editor-heading"><div><h2>Incident response log</h2><p>Record a concise summary and move each incident through investigation, containment, and resolution.</p></div></div>
+              <form class="admin-crud-form admin-security-form" @submit.prevent="saveSecurityIncident"><label>Incident title<input v-model="incidentForm.title" maxlength="160" required /></label><label>Severity<select v-model="incidentForm.severity"><option>low</option><option>medium</option><option>high</option><option>critical</option></select></label><label>Summary<textarea v-model="incidentForm.summary" maxlength="4000" rows="3" required></textarea></label><button class="admin-button admin-button--primary" :disabled="busy">Log incident</button></form>
+              <div class="admin-table-wrap" tabindex="0"><table class="admin-table"><thead><tr><th>Incident</th><th>Severity</th><th>Detected</th><th>Status</th></tr></thead><tbody><tr v-for="item in securityIncidents" :key="item.id"><td>{{ item.title }}<small>{{ item.summary }}</small></td><td>{{ item.severity }}</td><td>{{ formatDate(item.detectedAt) }}</td><td><select :value="item.status" aria-label="Incident status" @change="updateSecurityRecord('incident', item, $event.target.value)"><option>open</option><option>investigating</option><option>contained</option><option>resolved</option></select></td></tr></tbody></table><p v-if="!securityIncidents.length" class="admin-empty">No incidents have been reported.</p></div>
+            </section>
+            <section class="admin-panel"><div class="admin-editor-heading"><div><h2>Audit trail</h2><p>Management events are appended by the backend and read-only in this interface.</p></div></div><div class="admin-table-wrap" tabindex="0"><table class="admin-table"><thead><tr><th>Time</th><th>Actor</th><th>Action</th><th>Resource</th></tr></thead><tbody><tr v-for="event in securityAudit" :key="event.id"><td>{{ formatDate(event.createdAt) }}</td><td>{{ event.actor || 'Deleted account' }}</td><td>{{ event.action }}</td><td>{{ event.resourceType }} · {{ event.resourceId }}</td></tr></tbody></table><p v-if="!securityAudit.length" class="admin-empty">No security management audit events.</p></div></section>
           </section>
 
           <section v-else-if="activeTab === 'inquiries'" class="admin-inquiry-columns">
