@@ -93,6 +93,19 @@ The workspace supports:
 
 Only accounts whose roles include `security:manage` can access these APIs. Assign the permission carefully through the Roles workspace.
 
+## Free deployment (Render + TiDB Cloud)
+
+The repository includes a [`render.yaml`](render.yaml) Blueprint. It deploys the built Vue frontend and Express API together as a single Render web service, keeping session cookies same-origin. Render free web services can spin down after inactivity, so the first request after a quiet period may take time. Free Render instances are intended for hobby and testing use, not production guarantees.
+
+1. Create a TiDB Cloud Starter cluster and database named `portfolio_db`. Copy its public endpoint hostname, username, password, and port (normally `4000`). TiDB Starter requires TLS; this project enables it with `DB_SSL=true`.
+2. Push this repository to a Git provider supported by Render.
+3. In Render, create a new Blueprint and select the repository. Render reads `render.yaml`; select the free plan and provide `DB_HOST`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` (`portfolio_db`), and a random `ADMIN_SETUP_TOKEN` of at least 32 characters when prompted. The Blueprint sets production mode and database TLS.
+4. Let the first deploy complete. The API creates its base tables at startup. In TiDB Cloud’s SQL editor, run `backend/scripts/migrations/015_security_management.sql` against `portfolio_db` to install Security workspace tables and its permission.
+5. Open the deployed site and call `POST /api/auth/setup` once using the setup token. Then sign in at `/signin`, change the initial password, and remove `ADMIN_SETUP_TOKEN` from the Render service environment.
+6. Verify `/api/health`, `/signin`, `/admin`, a public portfolio route, and that Security is visible to the owner.
+
+TiDB’s published free allowance is subject to account, region, and usage limits; usage beyond included amounts may be charged if billing is enabled. Check the provider console and set spend controls before provisioning. See the [Render free-tier limits](https://render.com/docs/free), [TiDB Cloud pricing](https://www.pingcap.com/pricing/), and [TiDB TLS connection guide](https://docs.pingcap.com/tidbcloud/secure-connections-to-serverless-clusters/).
+
 ## Useful commands
 
 ```powershell

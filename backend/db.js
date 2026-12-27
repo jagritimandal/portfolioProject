@@ -11,6 +11,7 @@ export const database = mysql.createPool({
   queueLimit: 0,
   timezone: 'Z',
   charset: 'utf8mb4',
+  ssl: process.env.DB_SSL === 'true' ? { minVersion: 'TLSv1.2' } : undefined,
 })
 
 const contentTypes = ['profile', 'skills', 'experience', 'projects', 'services', 'resume']
